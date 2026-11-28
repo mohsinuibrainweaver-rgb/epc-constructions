@@ -608,24 +608,61 @@
    white card (bg-card) on top of it, so no text is ever set directly on the gradient. */
 @layer components {
   .auth-bg {
-    --auth-1: #e5ddff;
-    --auth-2: #eee7ff;
-    --auth-3: #e8ebff;
-    --auth-4: #f9f6ff;
-    background:
-      radial-gradient(ellipse at 0% 0%, var(--auth-1) 0%, transparent 65%),
-      radial-gradient(ellipse at 100% 0%, var(--auth-2) 0%, transparent 65%),
-      radial-gradient(ellipse at 0% 100%, var(--auth-3) 0%, transparent 70%),
-      radial-gradient(ellipse at 100% 100%, var(--auth-4) 0%, transparent 70%),
-      var(--auth-4);
-    background-origin: border-box;
-    background-clip: border-box;
+    --auth-base: #fff;
+    --auth-dim: transparent;
+    --auth-inset: 6rem;
+    --auth-fade: 7rem;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--auth-base);
   }
+  @media (min-width: 40rem) {
+    .auth-bg {
+      --auth-inset: 8rem;
+      --auth-fade: 9rem;
+    }
+  }
+  /* Sky layer, built like the marketing hero: it stops short of the bottom (leaving a plain strip), the picture is cover-fitted with the
+     clouds on its bottom edge, and the last stretch fades into the base colour so the clouds melt into the strip below. */
+  .auth-bg::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 var(--auth-inset) 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(to bottom, transparent, var(--auth-base)) center calc(100% + 1px) / 100% var(--auth-fade) no-repeat,
+      linear-gradient(var(--auth-dim), var(--auth-dim)),
+      url('./assets/brand/sky-clouds.webp') center bottom / cover no-repeat;
+  }
+  /* Dark theme: the same sky, dimmed, fading into the dark base. */
   .dark .auth-bg {
-    --auth-1: color-mix(in oklab, #e5ddff 24%, #0b0b0f);
-    --auth-2: color-mix(in oklab, #eee7ff 24%, #0b0b0f);
-    --auth-3: color-mix(in oklab, #e8ebff 24%, #0b0b0f);
-    --auth-4: color-mix(in oklab, #f9f6ff 24%, #0b0b0f);
+    --auth-base: #0b1220;
+    --auth-dim: rgb(8 14 30 / 0.62);
+  }
+}
+
+/* The sign-in and welcome card: a solid white card, very rounded, with a wide, soft, layered shadow so it floats over the sky. */
+@layer components {
+  .auth-card {
+    position: relative;
+    border-radius: 2rem;
+    border: 1px solid rgb(255 255 255 / 0.9);
+    color: var(--foreground);
+    background: #fff;
+    box-shadow:
+      0 1px 2px rgb(23 32 51 / 0.06),
+      0 12px 24px -8px rgb(23 32 51 / 0.14),
+      0 32px 64px -16px rgb(23 32 51 / 0.22),
+      0 60px 120px -30px rgb(40 80 160 / 0.35);
+  }
+  .dark .auth-card {
+    border-color: rgb(255 255 255 / 0.2);
+    background: var(--card);
+    box-shadow:
+      0 12px 24px -8px rgb(0 0 0 / 0.4),
+      0 32px 64px -16px rgb(0 0 0 / 0.5),
+      0 60px 120px -30px rgb(0 0 0 / 0.55);
   }
 }
 
