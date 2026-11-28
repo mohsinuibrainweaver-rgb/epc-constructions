@@ -273,15 +273,16 @@ export function ForgotPassword({ initialEmail, onBack, onDone }: { initialEmail:
             </p>
           )}
           <AuthSubmit busy={busy}>{t('fp.verify')}</AuthSubmit>
-          <div className="grid justify-items-start gap-1 text-sm">
+          <div className="flex flex-col items-center gap-1 text-center text-sm min-[22rem]:flex-row min-[22rem]:flex-wrap min-[22rem]:justify-center min-[22rem]:gap-x-3">
             {remaining > 0 ? (
               <p className="text-muted-foreground tabular">{t('fp.resendIn', { time: clock(remaining) })}</p>
             ) : (
-              <Button type="button" variant="link" className="h-9 px-0" disabled={busy} onClick={() => void send(true)}>
+              <Button type="button" variant="link" className="h-9 px-0 max-sm:px-0" disabled={busy} onClick={() => void send(true)}>
                 {t('fp.resend')}
               </Button>
             )}
-            <Button type="button" variant="link" className="h-9 px-0" disabled={busy} onClick={changeEmail}>
+            <span aria-hidden="true" className="hidden h-4 w-px bg-border min-[22rem]:block" />
+            <Button type="button" variant="link" className="h-9 px-0 max-sm:px-0" disabled={busy} onClick={changeEmail}>
               {t('fp.changeEmail')}
             </Button>
           </div>
@@ -324,7 +325,7 @@ export function ForgotPassword({ initialEmail, onBack, onDone }: { initialEmail:
         </form>
       )}
 
-      <Button type="button" variant="link" className="h-9 justify-self-start px-0" onClick={onBack}>
+      <Button type="button" variant="link" className="h-9 justify-self-center px-0 max-sm:px-0" onClick={onBack}>
         <ArrowLeft aria-hidden className="rtl:rotate-180" />
         {t('fp.back')}
       </Button>
