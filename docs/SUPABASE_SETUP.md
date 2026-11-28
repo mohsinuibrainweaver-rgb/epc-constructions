@@ -111,3 +111,7 @@ sign up** (Authentication → Sign In / Providers) after everyone who needs an a
 - A small chip in the header shows Synced, Syncing, or how many changes are waiting.
 - If you both edit the same row, the most recent edit wins. Deleted payments go to the bin and can be restored.
 - Receipt photos are uploaded to private storage and downloaded on the other phone the first time they are shown.
+
+## Forgot password
+
+The sign-in screen has a "Forgot password?" link with a 4-digit emailed code. It needs a small function, a mail service and three secrets: see `docs/PASSWORD_RESET_SETUP.md`.

@@ -109,7 +109,7 @@ export function DueActions({ payment }: { payment: Payment }) {
         }
       >
         <Field label={t('due.skipReason')}>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+          <Textarea placeholder={t('ph.skipReason')} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
         </Field>
       </Dialog>
     </>

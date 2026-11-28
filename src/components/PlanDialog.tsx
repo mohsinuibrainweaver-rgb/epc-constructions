@@ -85,10 +85,10 @@ export function PlanDialog({ open, plan, onClose }: { open: boolean; plan?: Paym
         }}
       >
         <Field label={t('plans.purpose')} error={errors.purpose}>
-          <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} autoFocus autoComplete="off" />
+          <Input placeholder={t('ph.planPurpose')} value={purpose} onChange={(e) => setPurpose(e.target.value)} autoFocus autoComplete="off" />
         </Field>
         <Field label={t('plans.amount')} error={errors.amount}>
-          <Input className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} />
+          <Input placeholder={t('ph.amount')} className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('plans.weekday')}>

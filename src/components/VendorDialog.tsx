@@ -90,7 +90,7 @@ export function VendorDialog({
         }}
       >
         <Field label={t('vendors.name')} error={error}>
-          <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus />
+          <Input placeholder={t('ph.vendorName')} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus />
         </Field>
         <Field label={t('vendors.role')}>
           <Dropdown value={role} onChange={(e) => setRole(e.target.value as VendorRole)}>
@@ -102,14 +102,14 @@ export function VendorDialog({
           </Dropdown>
         </Field>
         <Field label={t('vendors.phone')}>
-          <Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Input placeholder={t('ph.vendorPhone')} type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <BankSelect id="vendor-bank-name" label={t('vendors.bankName')} value={bankName} onChange={setBankName} />
         <Field label={t('vendors.account')} hint={t('vendors.accountHint')}>
-          <Input value={bank} onChange={(e) => setBank(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+          <Input placeholder={t('ph.bankAccount')} value={bank} onChange={(e) => setBank(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
         </Field>
         <Field label={t('vendors.notes')}>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <Textarea placeholder={t('ph.vendorNotes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>

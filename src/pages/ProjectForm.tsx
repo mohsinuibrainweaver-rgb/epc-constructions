@@ -187,20 +187,20 @@ export function ProjectForm() {
             />
           </Field>
           <Field label={`${t('pf.location')} (${t('common.optional')})`}>
-            <Input value={location} onChange={(e) => setLocation(e.target.value)} autoComplete="street-address" />
+            <Input placeholder={t('ph.projectLocation')} value={location} onChange={(e) => setLocation(e.target.value)} autoComplete="street-address" />
           </Field>
         </Section>
 
         <Section title={t('pf.secSize')} hint={t('pf.secSizeHint')}>
           <div className="grid items-start gap-4 max-sm:gap-3 sm:grid-cols-3">
             <Field label={t('pf.plot')} hint={t('pf.plotHint')}>
-              <Input value={plot} onChange={(e) => setPlot(e.target.value)} />
+              <Input placeholder={t('ph.plot')} value={plot} onChange={(e) => setPlot(e.target.value)} />
             </Field>
             <Field label={t('pf.area')}>
-              <Input inputMode="numeric" className="tabular" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, ''))} />
+              <Input placeholder={t('ph.area')} inputMode="numeric" className="tabular" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, ''))} />
             </Field>
             <Field label={t('pf.floors')}>
-              <Input inputMode="numeric" className="tabular" value={floors} onChange={(e) => setFloors(e.target.value.replace(/\D/g, ''))} />
+              <Input placeholder={t('ph.floors')} inputMode="numeric" className="tabular" value={floors} onChange={(e) => setFloors(e.target.value.replace(/\D/g, ''))} />
             </Field>
           </div>
         </Section>
@@ -215,10 +215,10 @@ export function ProjectForm() {
           {showMoney && (
             <>
               <Field label={`${t('pf.plotCost')} (${t('common.optional')})`} hint={t('pf.plotCostHint')}>
-                <Input className="tabular" inputMode="numeric" value={plotCost} onChange={(e) => setPlotCost(groupDigits(e.target.value))} />
+                <Input placeholder={t('ph.plotCost')} className="tabular" inputMode="numeric" value={plotCost} onChange={(e) => setPlotCost(groupDigits(e.target.value))} />
               </Field>
               <Field label={t('pf.budget')} hint={perSqft ? t('pf.perSqft', { rate: moneyRate(perSqft) }) : t('pf.budgetHint')}>
-                <Input className="tabular" inputMode="numeric" value={budget} onChange={(e) => setBudget(groupDigits(e.target.value))} />
+                <Input placeholder={t('ph.budget')} className="tabular" inputMode="numeric" value={budget} onChange={(e) => setBudget(groupDigits(e.target.value))} />
               </Field>
               {split?.totalPlanned !== undefined && (
                 <p className="tabular flex items-baseline justify-between gap-3 rounded-lg bg-muted/60 px-3 py-2 text-sm">

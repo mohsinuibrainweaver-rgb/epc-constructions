@@ -77,13 +77,13 @@ export function TransferDialog({ open, transfer, onClose }: { open: boolean; tra
           )}
         </GroupField>
         <Field label={t('stl.amount')} error={error}>
-          <Input className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} autoComplete="off" />
+          <Input placeholder={t('ph.amount')} className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} autoComplete="off" />
         </Field>
         <Field label={t('stl.date')}>
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
         <Field label={t('stl.note')}>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea placeholder={t('ph.note')} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>

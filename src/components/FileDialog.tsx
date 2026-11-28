@@ -166,7 +166,7 @@ export function FileDialog({
         )}
 
         <Field label={t('files.titleField')} hint={file ? undefined : t('files.titleHint')} error={file ? error : undefined}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
+          <Input placeholder={t('ph.fileTitle')} value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
         </Field>
 
         {activeKind === 'document' && (
@@ -197,7 +197,7 @@ export function FileDialog({
           </Field>
         </div>
         <Field label={t('files.note')}>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea placeholder={t('ph.note')} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>

@@ -564,6 +564,7 @@ export function AddPayment() {
         <div className="grid items-start gap-4 max-sm:gap-3 sm:grid-cols-[minmax(0,1fr)_13rem]">
           <Field label={t('pay.amount')} htmlFor="amount" error={errors.amount}>
             <Input
+              placeholder={t('ph.amount')}
               className="tabular h-14 text-2xl font-extrabold max-sm:h-12 max-sm:text-xl"
               inputMode="numeric"
               autoComplete="off"
@@ -586,7 +587,7 @@ export function AddPayment() {
             hint={isMaterial ? t('mat.itemHint') : undefined}
             className="sm:col-span-2"
           >
-            <Input value={purpose} onChange={(e) => typeItem(e.target.value)} autoComplete="off" list={isMaterial ? 'material-items' : undefined} />
+            <Input placeholder={t(isMaterial ? 'ph.materialItem' : 'ph.paymentPurpose')} value={purpose} onChange={(e) => typeItem(e.target.value)} autoComplete="off" list={isMaterial ? 'material-items' : undefined} />
           </Field>
           {isMaterial && (
             <datalist id="material-items">
@@ -651,7 +652,7 @@ export function AddPayment() {
           {isMaterial && (
             <div className="grid grid-cols-2 gap-4 max-sm:gap-3 sm:col-span-2 sm:grid-cols-3">
               <Field label={t('mat.quantity')} htmlFor="quantity" error={errors.quantity}>
-                <Input className="tabular" inputMode="decimal" autoComplete="off" value={quantity} onChange={(e) => entry('quantity', e.target.value)} />
+                <Input placeholder={t('ph.quantity')} className="tabular" inputMode="decimal" autoComplete="off" value={quantity} onChange={(e) => entry('quantity', e.target.value)} />
               </Field>
               <Field label={t('mat.unit')} htmlFor="unit">
                 <Dropdown
@@ -669,7 +670,7 @@ export function AddPayment() {
                 </Dropdown>
               </Field>
               <Field label={t('mat.rate')} htmlFor="rate" hint={byRate ? t('mat.rateHintTyped') : rate ? t('mat.rateHint') : undefined} className="col-span-2 sm:col-span-1">
-                <Input className="tabular" inputMode="decimal" autoComplete="off" value={rate} onChange={(e) => entry('rate', e.target.value)} />
+                <Input placeholder={t('ph.rate')} className="tabular" inputMode="decimal" autoComplete="off" value={rate} onChange={(e) => entry('rate', e.target.value)} />
               </Field>
               {lastBought && (
                 <p className="col-span-2 text-sm text-muted-foreground sm:col-span-3">
@@ -716,7 +717,7 @@ export function AddPayment() {
 
           {!vendorId && (
             <Field label={`${isMaterial ? t('mat.shopName') : t('pay.payee')} (${t('common.optional')})`}>
-              <Input value={payee} onChange={(e) => setPayee(e.target.value)} autoComplete="off" />
+              <Input placeholder={t('ph.payee')} value={payee} onChange={(e) => setPayee(e.target.value)} autoComplete="off" />
             </Field>
           )}
 
@@ -867,10 +868,10 @@ export function AddPayment() {
             </p>
             <BankSelect id="bank-name" label={t('pay.bankName')} value={bankName} onChange={setBankName} />
             <Field label={t('pay.bankAccount')} htmlFor="bank-account" hint={t('pay.bankAccountHint')}>
-              <Input value={bankAccount} onChange={(e) => setBankAccount(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+              <Input placeholder={t('ph.bankAccount')} value={bankAccount} onChange={(e) => setBankAccount(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
             </Field>
             <Field label={t('pay.bankRef')} htmlFor="bank-ref" className="sm:col-span-2">
-              <Input value={bankRef} onChange={(e) => setBankRef(e.target.value)} autoComplete="off" spellCheck={false} />
+              <Input placeholder={t('ph.bankRef')} value={bankRef} onChange={(e) => setBankRef(e.target.value)} autoComplete="off" spellCheck={false} />
             </Field>
           </div>
         )}
@@ -921,7 +922,7 @@ export function AddPayment() {
         </div>
 
         <Field label={`${t('pay.note')} (${t('common.optional')})`}>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea placeholder={t('ph.note')} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </FormSection>
 

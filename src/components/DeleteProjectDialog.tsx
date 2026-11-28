@@ -87,7 +87,7 @@ export function DeleteProjectDialog({ open, project, onClose }: { open: boolean;
           </div>
         </div>
         <Field label={`${t('set.deleteConfirm')}: ${project.name}`}>
-          <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          <Input placeholder={t('ph.deleteProject')} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         </Field>
       </div>
     </Dialog>

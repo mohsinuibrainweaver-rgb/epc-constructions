@@ -89,10 +89,10 @@ export function ContractDialog({ open, contract, onClose, onSaved }: { open: boo
         }}
       >
         <Field label={t('contract.titleField')} hint={t('contract.titleHint')} error={errors.title}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
+          <Input placeholder={t('ph.contractTitle')} value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
         </Field>
         <Field label={t('contract.amount')} hint={t('contract.amountHint')} error={errors.amount}>
-          <Input className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} autoComplete="off" />
+          <Input placeholder={t('ph.contractAmount')} className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} autoComplete="off" />
         </Field>
         <Field label={t('contract.vendor')}>
           <Dropdown value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
@@ -133,7 +133,7 @@ export function ContractDialog({ open, contract, onClose, onSaved }: { open: boo
           </GroupField>
         )}
         <Field label={t('contract.note')}>
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea placeholder={t('ph.note')} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>
@@ -198,7 +198,7 @@ export function VariationDialog({ open, contractId, variation, onClose }: { open
         }}
       >
         <Field label={t('contract.titleField')} error={errors.title}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
+          <Input placeholder={t('ph.variationTitle')} value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
         </Field>
         <GroupField label={t('contract.variationKind')}>
           {(labelId) => (
@@ -209,7 +209,7 @@ export function VariationDialog({ open, contractId, variation, onClose }: { open
           )}
         </GroupField>
         <Field label={t('contract.variationAmount')} error={errors.amount}>
-          <Input className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} autoComplete="off" />
+          <Input placeholder={t('ph.variationAmount')} className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} autoComplete="off" />
         </Field>
         <Field label={t('contract.date')}>
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />

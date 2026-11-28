@@ -71,7 +71,7 @@ function BudgetDialog({ open, phases, payments, onClose }: { open: boolean; phas
         }}
       >
         <Field label={t('outlook.newBudget')} htmlFor="project-budget">
-          <Input className="tabular h-12 text-lg font-bold" inputMode="numeric" autoFocus autoComplete="off" value={value} onChange={(e) => setValue(groupDigits(e.target.value))} />
+          <Input placeholder={t('ph.newBudget')} className="tabular h-12 text-lg font-bold" inputMode="numeric" autoFocus autoComplete="off" value={value} onChange={(e) => setValue(groupDigits(e.target.value))} />
         </Field>
         {/* What the new figure would mean, as it is typed. */}
         <p role="status" className="rounded-xl bg-muted/60 p-3 text-sm text-muted-foreground">

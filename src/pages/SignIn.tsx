@@ -1,12 +1,15 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, Loader2, LogIn, UserPlus } from 'lucide-react'
+import { LogIn, UserPlus } from 'lucide-react'
 import { BrandLogo } from '@/components/Brand'
 import { useApp } from '@/app/AppContext'
 import { Field } from '@/components/common'
+import { AuthSubmit } from '@/components/AuthSubmit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
+import { ForgotPassword } from '@/pages/ForgotPassword'
+import { recallReset } from '@/auth/passwordReset'
 import { ConfirmStatus, PasswordInput, PasswordStrength } from '@/components/PasswordFields'
 import { checkPassword } from '@/lib/password'
 import { supabase } from '@/sync/supabase'
@@ -31,6 +34,8 @@ export function SignIn() {
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; confirm?: string }>({})
   const [notice, setNotice] = useState('')
+  // A phone can reload the app while the person reads the code in their mail app; then it opens straight on the code step.
+  const [forgot, setForgot] = useState(() => Boolean(supabase && recallReset()))
   const formRef = useRef<HTMLFormElement>(null)
   const uid = useId()
   const strengthId = `${uid}-strength`
@@ -90,6 +95,20 @@ export function SignIn() {
       <LanguageSwitcher />
       <div className="grid w-full max-w-lg justify-items-start gap-5 auth-card p-6 sm:p-10">
         <BrandLogo className="h-auto w-[min(55%,9.5rem)] justify-self-center" alt={t('app.full')} />
+        {forgot ? (
+          <ForgotPassword
+            initialEmail={email}
+            onBack={() => setForgot(false)}
+            onDone={(done) => {
+              setForgot(false)
+              setMode('signin')
+              setEmail(done)
+              setPassword('')
+              setErrors({})
+              setNotice(t('fp.done'))
+            }}
+          />
+        ) : (
         <Tabs value={mode} onValueChange={switchMode} className="w-full">
           <TabsList aria-label={t('auth.mode')} className="w-full">
             <TabsTrigger value="signin" className="flex-1 px-2 sm:px-4"><LogIn aria-hidden />{t('auth.signIn')}</TabsTrigger>
@@ -101,14 +120,15 @@ export function SignIn() {
         <form ref={formRef} className="grid w-full gap-4" onSubmit={(e) => void submit(e)} noValidate>
           {create && (
             <Field label={t('set.name')} error={errors.name}>
-              <Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input placeholder={t('ph.name')} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
           )}
           <Field label={t('auth.email')} error={errors.email}>
-            <Input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input placeholder={t('ph.email')} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field label={t('auth.password')} error={errors.password}>
             <PasswordInput
+              placeholder={t(create ? 'ph.passwordNew' : 'ph.password')}
               autoComplete={create ? 'new-password' : 'current-password'}
               describedBy={create ? strengthId : undefined}
               value={password}
@@ -118,11 +138,19 @@ export function SignIn() {
               }}
             />
           </Field>
+          {!create && supabase && (
+            <div className="-mt-2 flex justify-end">
+              <Button type="button" variant="link" className="h-9 px-0" onClick={() => setForgot(true)}>
+                {t('fp.link')}
+              </Button>
+            </div>
+          )}
           {create && <PasswordStrength id={strengthId} check={check} />}
           {create && (
             <div className="grid gap-1.5">
               <Field label={t('auth.confirmPassword')} error={errors.confirm}>
                 <PasswordInput
+                  placeholder={t('ph.passwordRepeat')}
                   autoComplete="new-password"
                   describedBy={confirmStatusId}
                   value={confirm}
@@ -141,22 +169,11 @@ export function SignIn() {
               {notice}
             </p>
           )}
-          <Button type="submit" size="lg" disabled={busy} className="group/cta w-full rounded-full">
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {create ? t('auth.createAccount') : t('auth.signIn')}
-            {/* Hidden until the pointer or keyboard focus reaches the button, then the arrow opens up beside the label and nudges forward. */}
-            {!busy && (
-              <span
-                aria-hidden="true"
-                className="-ms-2 inline-flex w-0 overflow-hidden opacity-0 transition-[width,margin,opacity] duration-200 ease-out group-hover/cta:ms-0 group-hover/cta:w-4 group-hover/cta:opacity-100 group-focus-visible/cta:ms-0 group-focus-visible/cta:w-4 group-focus-visible/cta:opacity-100 motion-reduce:transition-none"
-              >
-                <ArrowRight className="-translate-x-1 transition-transform duration-200 ease-out group-hover/cta:translate-x-0 group-focus-visible/cta:translate-x-0 motion-reduce:transition-none" />
-              </span>
-            )}
-          </Button>
+          <AuthSubmit busy={busy}>{create ? t('auth.createAccount') : t('auth.signIn')}</AuthSubmit>
         </form>
           </TabsContent>
         </Tabs>
+        )}
       </div>
     </main>
   )

@@ -83,10 +83,10 @@ function PhaseDialog({ open, phase, onClose }: { open: boolean; phase?: Phase; o
         }}
       >
         <Field label={t('phases.name')} error={error}>
-          <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <Input placeholder={t('ph.phaseName')} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
         <Field label={t('phases.budget')} hint={t('phases.estimateHint')}>
-          <Input className="tabular" inputMode="numeric" value={budget} onChange={(e) => setBudget(groupDigits(e.target.value))} />
+          <Input placeholder={t('ph.phaseBudget')} className="tabular" inputMode="numeric" value={budget} onChange={(e) => setBudget(groupDigits(e.target.value))} />
         </Field>
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>

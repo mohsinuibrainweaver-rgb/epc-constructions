@@ -151,7 +151,7 @@ export function InstalmentsDialog({
           <div className="grid gap-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t('contract.planAmount')}>
-                <Input className="tabular" inputMode="numeric" value={total} onChange={(e) => setTotal(groupDigits(e.target.value))} autoComplete="off" />
+                <Input placeholder={t('ph.instalmentTotal')} className="tabular" inputMode="numeric" value={total} onChange={(e) => setTotal(groupDigits(e.target.value))} autoComplete="off" />
               </Field>
               <Field label={t('contract.planDateOne')}>
                 <Input type="date" value={first} onChange={(e) => setFirst(e.target.value)} />
@@ -167,7 +167,7 @@ export function InstalmentsDialog({
           <>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('contract.planAmount')}>
-              <Input className="tabular" inputMode="numeric" value={total} onChange={(e) => setTotal(groupDigits(e.target.value))} autoComplete="off" />
+              <Input placeholder={t('ph.instalmentTotal')} className="tabular" inputMode="numeric" value={total} onChange={(e) => setTotal(groupDigits(e.target.value))} autoComplete="off" />
             </Field>
             <Field label={t('contract.planCount')}>
               <Dropdown value={String(count)} onChange={(e) => setCount(Number(e.target.value))}>
@@ -204,6 +204,7 @@ export function InstalmentsDialog({
                   <span className="tabular text-sm text-muted-foreground">{firstNumber + i}.</span>
                   <Input type="date" aria-label={`${t('contract.planDate')} ${firstNumber + i}`} value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} />
                   <Input
+                    placeholder={t('ph.amount')}
                     className="tabular"
                     inputMode="numeric"
                     aria-label={`${t('contract.planAmount')} ${firstNumber + i}`}

@@ -49,7 +49,7 @@ export function BankSelect({ id, label, value, onChange }: { id: string; label: 
       </Field>
       {other && (
         <Field label={t('bank.otherName')} htmlFor={`${id}-other`}>
-          <Input value={known ? '' : value} onChange={(e) => onChange(e.target.value)} autoComplete="off" />
+          <Input placeholder={t('ph.bankOther')} value={known ? '' : value} onChange={(e) => onChange(e.target.value)} autoComplete="off" />
         </Field>
       )}
     </div>

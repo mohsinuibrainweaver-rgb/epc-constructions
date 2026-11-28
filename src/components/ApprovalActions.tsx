@@ -70,7 +70,7 @@ export function ApprovalActions({ payment, size = 'sm' }: { payment: Payment; si
         }
       >
         <Field label={t('approval.rejectReason')} hint={t('approval.rejectHint')}>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Textarea placeholder={t('ph.rejectReason')} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
       </Dialog>
     </>

@@ -115,19 +115,19 @@ export function FeeDialog({ open, onClose }: { open: boolean; onClose: () => voi
 
         {basis === 'fixed' && (
           <Field label={t('stl.feeAmount')} error={errors.amount}>
-            <Input className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} />
+            <Input placeholder={t('ph.amount')} className="tabular" inputMode="numeric" value={amount} onChange={(e) => setAmount(groupDigits(e.target.value))} />
           </Field>
         )}
         {basis === 'percent' && (
           <Field label={t('stl.feePercentValue')} error={errors.percent}>
-            <Input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, ''))} />
+            <Input placeholder={t('ph.feePercent')} inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, ''))} />
           </Field>
         )}
 
         {basis === 'retainer' && (
           <>
             <Field label={t('stl.retainerAmount')} error={errors.rAmount}>
-              <Input className="tabular" inputMode="numeric" value={rAmount} onChange={(e) => setRAmount(groupDigits(e.target.value))} />
+              <Input placeholder={t('ph.amount')} className="tabular" inputMode="numeric" value={rAmount} onChange={(e) => setRAmount(groupDigits(e.target.value))} />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t('stl.retainerStart')} error={errors.rStart}>
@@ -160,6 +160,7 @@ export function FeeDialog({ open, onClose }: { open: boolean; onClose: () => voi
                     </Dropdown>
                     {r.kind && (
                       <Input
+                        placeholder={t(r.kind === 'fixed' ? 'ph.amount' : 'ph.feePercent')}
                         aria-label={`${phaseName(p)}: ${r.kind === 'fixed' ? t('stl.feeAmount') : t('stl.feePercentValue')}`}
                         className="tabular"
                         inputMode={r.kind === 'fixed' ? 'numeric' : 'decimal'}

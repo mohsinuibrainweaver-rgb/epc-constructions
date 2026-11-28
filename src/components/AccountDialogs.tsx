@@ -75,13 +75,13 @@ export function PasswordDialog({ open, email, onClose }: { open: boolean; email:
         }}
       >
         <Field label={t('set.pw.current')} error={err('wrongCurrent')}>
-          <Input type={type} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <Input placeholder={t('ph.passwordCurrent')} type={type} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
         </Field>
         <Field label={t('set.pw.new')} hint={t('set.pw.hint', { min: MIN_PASSWORD })} error={err('tooShort', 'weak', 'same')}>
-          <Input type={type} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <Input placeholder={t('ph.passwordNew')} type={type} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
         </Field>
         <Field label={t('set.pw.repeat')} error={err('mismatch')}>
-          <Input type={type} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          <Input placeholder={t('ph.passwordRepeat')} type={type} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </Field>
         <label className="flex items-center gap-3">
           <Checkbox checked={show} onCheckedChange={(c) => setShow(c === true)} />

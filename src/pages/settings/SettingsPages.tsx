@@ -157,6 +157,7 @@ function AccountSection() {
           help={t('set.nameHelp')}
           control={(a) => (
             <Input
+              placeholder={t('ph.name')}
               id={a.id}
               aria-describedby={a.describedBy}
               className="sm:w-64"

@@ -6,6 +6,10 @@
 //                     reminder choices)
 //   GET  /__mode?m=ok|oldschema|down   how the reminder-choices table behaves: normal, no prefs columns yet, or failing
 //   GET  /__sub       the one pretend device (endpoint https://push.fake/device) with its saved choices
+//   POST /functions/v1/password-reset   a stand-in for the forgot-password function: the same actions, answers and limits in
+//                     simplified form (3 wrong tries per code, 60 s between codes, 10 minute life). Only tester@example.com has an
+//                     account. No email is sent.
+//   GET  /__otp?email=...   the last code "sent" to that email (for trying the screens), and /__otp-reset clears the limits
 import http from 'node:http'
 
 const state = { password: 'oldpass12', log: [], n: 0, mode: 'ok', sub: { endpoint: 'https://push.fake/device', prefs: {}, reminder_hour: 9 } }
@@ -15,6 +19,8 @@ const session = () => {
   const exp = Math.floor(Date.now() / 1000) + 3600
   return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp })}.sig`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: `r-${++state.n}`, user }
 }
+const resets = { byEmail: {}, tokens: {} }
+const WEAK = (pw) => pw.length < 8 || !/[a-z]/.test(pw) || !/[A-Z]/.test(pw) || !/\d/.test(pw) || /^password/i.test(pw)
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': '*' }
 
 http
@@ -31,6 +37,47 @@ http
       if (req.method === 'OPTIONS') return send(204)
       if (url.pathname === '/__log') return send(200, state.log)
       if (url.pathname === '/__sub') return send(200, state.sub)
+      if (url.pathname === '/__otp') return send(200, { code: resets.byEmail[(url.searchParams.get('email') ?? '').toLowerCase()]?.code ?? null })
+      if (url.pathname === '/__otp-reset') {
+        resets.byEmail = {}
+        resets.tokens = {}
+        return send(200, { ok: true })
+      }
+      if (url.pathname === '/functions/v1/password-reset' && req.method === 'POST') {
+        const email = String(data.email ?? '').trim().toLowerCase()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(400, { error: 'email' })
+        const r = resets.byEmail[email]
+        const now = Date.now()
+        if (data.action === 'request') {
+          if (r && now - r.sentAt < 60000) return send(429, { error: 'wait', retryAfter: Math.ceil((60000 - (now - r.sentAt)) / 1000) })
+          const code = String(Math.floor(Math.random() * 10000)).padStart(4, '0')
+          resets.byEmail[email] = { code, sentAt: now, expires: now + 600000, attempts: 0, real: email === user.email }
+          state.log.push(`reset:code-sent:${email === user.email ? 'real' : 'decoy'}`)
+          return send(200, { ok: true, retryAfter: 60, length: 4 })
+        }
+        if (data.action === 'verify') {
+          if (!r || r.done) return send(400, { error: 'wrong' })
+          if (now > r.expires) return send(400, { error: 'expired' })
+          if (r.attempts >= 3) return send(400, { error: 'locked' })
+          r.attempts++
+          if (r.real && /^\d{4}$/.test(String(data.code)) && data.code === r.code) {
+            const token = `tok-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}-xxxxxxxx`
+            resets.tokens[email] = token
+            r.done = true
+            return send(200, { ok: true, token })
+          }
+          return send(400, { error: r.attempts >= 3 ? 'locked' : 'wrong' })
+        }
+        if (data.action === 'reset') {
+          if (!resets.tokens[email] || resets.tokens[email] !== data.token) return send(400, { error: 'token' })
+          if (WEAK(String(data.password ?? ''))) return send(422, { error: String(data.password ?? '').length < 8 ? 'short' : 'weak' })
+          delete resets.tokens[email]
+          state.password = data.password
+          state.log.push(`reset:password-changed:${String(data.password).length} characters; sessions ended`)
+          return send(200, { ok: true })
+        }
+        return send(400, { error: 'action' })
+      }
       if (url.pathname === '/__mode') {
         state.mode = url.searchParams.get('m') ?? 'ok'
         return send(200, { mode: state.mode })

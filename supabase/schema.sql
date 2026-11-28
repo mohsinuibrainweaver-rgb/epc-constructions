@@ -637,3 +637,168 @@ begin
     end;
   end loop;
 end $$;
+
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Forgot password: 4-digit emailed code (see docs/FORGOT_PASSWORD_PLAN.md).
+-- Supabase Auth cannot send a 4-digit code, so the Edge Function "password-reset" makes and emails it, and these tables and
+-- functions keep and count it. Only the server key can reach any of this: row level security is on with no policy, the tables
+-- are closed to the app's roles, and the functions are executable by the server role only.
+-- The limits live here, inside single locked statements, so two quick requests cannot get round a counter:
+--   a code lives 10 minutes and allows 3 wrong tries; 1 new code per 60 seconds and 5 per 24 hours per email;
+--   10 code requests and 30 code checks per hour per network address; a reset token lives 10 minutes and works once.
+-- Emails and network addresses are kept only as keyed hashes; the code only as a keyed hash.
+-- ---------------------------------------------------------------------------------------------------------------------
+create table if not exists public.password_resets (
+  id uuid primary key default gen_random_uuid(),
+  email_hash text not null,
+  -- null for an email that has no account: a decoy that behaves exactly like a real code, so nothing is revealed.
+  user_id uuid,
+  code_hash text not null,
+  attempts int not null default 0,
+  expires_at timestamptz not null,
+  verified_at timestamptz,
+  token_hash text,
+  token_expires_at timestamptz,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists password_resets_email_idx on public.password_resets (email_hash, created_at desc);
+
+create table if not exists public.password_reset_log (
+  id bigint generated always as identity primary key,
+  kind text not null,         -- req-email, req-ip, check-ip
+  key text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists password_reset_log_idx on public.password_reset_log (kind, key, created_at desc);
+
+alter table public.password_resets enable row level security;
+alter table public.password_reset_log enable row level security;
+revoke all on table public.password_resets, public.password_reset_log from anon, authenticated;
+
+-- Seconds until the oldest entry in a window falls out of it (at least 1).
+create or replace function public.pwreset_wait(p_kind text, p_key text, p_window interval) returns int
+language sql stable set search_path = public, pg_temp as $$
+  select greatest(1, ceil(extract(epoch from (min(created_at) + p_window - now())))::int)
+  from public.password_reset_log where kind = p_kind and key = p_key and created_at > now() - p_window
+$$;
+
+-- Asks for a new code. Returns {status: ok | cooldown | limited, retry_after, send, user_id}.
+-- "send" is true only when the email has an account; the caller never tells the browser that.
+create or replace function public.pwreset_request(p_email text, p_email_hash text, p_ip_hash text, p_code_hash text) returns jsonb
+language plpgsql security definer set search_path = public, auth, pg_temp as $$
+declare
+  v_user uuid;
+  v_n int;
+  v_last timestamptz;
+begin
+  perform pg_advisory_xact_lock(hashtext('pwreset:' || p_email_hash));
+  delete from public.password_reset_log where created_at < now() - interval '2 days';
+  delete from public.password_resets where created_at < now() - interval '2 days';
+
+  select count(*) into v_n from public.password_reset_log where kind = 'req-ip' and key = p_ip_hash and created_at > now() - interval '1 hour';
+  if v_n >= 10 then
+    return jsonb_build_object('status', 'limited', 'retry_after', public.pwreset_wait('req-ip', p_ip_hash, interval '1 hour'));
+  end if;
+  insert into public.password_reset_log (kind, key) values ('req-ip', p_ip_hash);
+
+  select max(created_at) into v_last from public.password_reset_log where kind = 'req-email' and key = p_email_hash;
+  if v_last is not null and v_last > now() - interval '60 seconds' then
+    return jsonb_build_object('status', 'cooldown', 'retry_after', greatest(1, ceil(extract(epoch from (v_last + interval '60 seconds' - now())))::int));
+  end if;
+  select count(*) into v_n from public.password_reset_log where kind = 'req-email' and key = p_email_hash and created_at > now() - interval '24 hours';
+  if v_n >= 5 then
+    return jsonb_build_object('status', 'limited', 'retry_after', public.pwreset_wait('req-email', p_email_hash, interval '24 hours'));
+  end if;
+  insert into public.password_reset_log (kind, key) values ('req-email', p_email_hash);
+
+  select id into v_user from auth.users where lower(email) = lower(p_email) limit 1;
+  -- Only one live code at a time: a new request ends the older one.
+  update public.password_resets set used_at = now() where email_hash = p_email_hash and used_at is null;
+  insert into public.password_resets (email_hash, user_id, code_hash, expires_at)
+  values (p_email_hash, v_user, p_code_hash, now() + interval '10 minutes');
+  return jsonb_build_object('status', 'ok', 'retry_after', 60, 'send', v_user is not null, 'user_id', v_user);
+end $$;
+
+-- Checks a typed code. The row is locked and the try is counted before the code is compared.
+-- Returns {status: ok | wrong | locked | expired | invalid | limited, retry_after}.
+create or replace function public.pwreset_verify(p_email_hash text, p_ip_hash text, p_code_hash text, p_token_hash text) returns jsonb
+language plpgsql security definer set search_path = public, auth, pg_temp as $$
+declare
+  r public.password_resets%rowtype;
+  v_n int;
+begin
+  perform pg_advisory_xact_lock(hashtext('pwreset:' || p_email_hash));
+  select count(*) into v_n from public.password_reset_log where kind = 'check-ip' and key = p_ip_hash and created_at > now() - interval '1 hour';
+  if v_n >= 30 then
+    return jsonb_build_object('status', 'limited', 'retry_after', public.pwreset_wait('check-ip', p_ip_hash, interval '1 hour'));
+  end if;
+  insert into public.password_reset_log (kind, key) values ('check-ip', p_ip_hash);
+
+  select * into r from public.password_resets
+  where email_hash = p_email_hash and used_at is null and verified_at is null
+  order by created_at desc limit 1 for update;
+  if not found then return jsonb_build_object('status', 'invalid'); end if;
+  if r.expires_at <= now() then return jsonb_build_object('status', 'expired'); end if;
+  if r.attempts >= 3 then return jsonb_build_object('status', 'locked'); end if;
+
+  update public.password_resets set attempts = attempts + 1 where id = r.id;
+  if r.user_id is not null and r.code_hash = p_code_hash then
+    update public.password_resets
+      set verified_at = now(), token_hash = p_token_hash, token_expires_at = now() + interval '10 minutes'
+      where id = r.id;
+    return jsonb_build_object('status', 'ok');
+  end if;
+  if r.attempts + 1 >= 3 then return jsonb_build_object('status', 'locked'); end if;
+  return jsonb_build_object('status', 'wrong');
+end $$;
+
+-- Swaps a good reset token for the account's id, once. Returns null for anything else.
+create or replace function public.pwreset_finish(p_email_hash text, p_token_hash text) returns uuid
+language plpgsql security definer set search_path = public, auth, pg_temp as $$
+declare
+  r public.password_resets%rowtype;
+begin
+  perform pg_advisory_xact_lock(hashtext('pwreset:' || p_email_hash));
+  select * into r from public.password_resets
+  where email_hash = p_email_hash and verified_at is not null and used_at is null
+    and token_hash = p_token_hash and token_expires_at > now()
+  order by created_at desc limit 1 for update;
+  if not found then return null; end if;
+  update public.password_resets set used_at = now() where id = r.id;
+  return r.user_id;
+end $$;
+
+-- Gives a token back (used when the auth service refused the new password, so the person can try another one).
+create or replace function public.pwreset_release(p_email_hash text, p_token_hash text) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  update public.password_resets set used_at = null
+  where email_hash = p_email_hash and token_hash = p_token_hash and verified_at is not null and token_expires_at > now()
+$$;
+
+-- Ends every session of an account on every device (refresh tokens go with their session).
+create or replace function public.pwreset_revoke_sessions(p_user uuid) returns void
+language plpgsql security definer set search_path = public, auth, pg_temp as $$
+begin
+  delete from auth.sessions where user_id = p_user;
+end $$;
+
+do $$
+declare
+  f text;
+begin
+  foreach f in array array[
+    'pwreset_wait(text, text, interval)',
+    'pwreset_request(text, text, text, text)',
+    'pwreset_verify(text, text, text, text)',
+    'pwreset_finish(text, text)',
+    'pwreset_release(text, text)',
+    'pwreset_revoke_sessions(uuid)'
+  ] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+      execute format('grant execute on function public.%s to service_role', f);
+    end if;
+  end loop;
+end $$;
