@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ArrowRight, Loader2, LogIn, UserPlus } from 'lucide-react'
 import { BrandLogo } from '@/components/Brand'
 import { useApp } from '@/app/AppContext'
 import { Field } from '@/components/common'
@@ -92,8 +92,8 @@ export function SignIn() {
         <BrandLogo className="h-auto w-[min(55%,9.5rem)] justify-self-center" alt={t('app.full')} />
         <Tabs value={mode} onValueChange={switchMode} className="w-full">
           <TabsList aria-label={t('auth.mode')} className="w-full">
-            <TabsTrigger value="signin" className="flex-1 px-2 sm:px-4">{t('auth.signIn')}</TabsTrigger>
-            <TabsTrigger value="create" className="flex-1 px-2 sm:px-4">{t('auth.createAccount')}</TabsTrigger>
+            <TabsTrigger value="signin" className="flex-1 px-2 sm:px-4"><LogIn aria-hidden />{t('auth.signIn')}</TabsTrigger>
+            <TabsTrigger value="create" className="flex-1 px-2 sm:px-4"><UserPlus aria-hidden />{t('auth.createAccount')}</TabsTrigger>
           </TabsList>
           <TabsContent value={mode} className="grid gap-5">
         <h1 className="text-3xl font-semibold tracking-tight">{create ? t('auth.createTitle') : t('auth.title')}</h1>
@@ -141,9 +141,18 @@ export function SignIn() {
               {notice}
             </p>
           )}
-          <Button type="submit" size="lg" disabled={busy} className="w-full">
+          <Button type="submit" size="lg" disabled={busy} className="group/cta w-full rounded-full">
             {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {create ? t('auth.createAccount') : t('auth.signIn')}
+            {/* Hidden until the pointer or keyboard focus reaches the button, then the arrow opens up beside the label and nudges forward. */}
+            {!busy && (
+              <span
+                aria-hidden="true"
+                className="-ms-2 inline-flex w-0 overflow-hidden opacity-0 transition-[width,margin,opacity] duration-200 ease-out group-hover/cta:ms-0 group-hover/cta:w-4 group-hover/cta:opacity-100 group-focus-visible/cta:ms-0 group-focus-visible/cta:w-4 group-focus-visible/cta:opacity-100 motion-reduce:transition-none"
+              >
+                <ArrowRight className="-translate-x-1 transition-transform duration-200 ease-out group-hover/cta:translate-x-0 group-focus-visible/cta:translate-x-0 motion-reduce:transition-none" />
+              </span>
+            )}
           </Button>
         </form>
           </TabsContent>
