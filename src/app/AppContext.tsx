@@ -87,7 +87,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // {cur} in a text is the currency word of the field labels: "Amount ({cur})".
   const t = useCallback(
     (key: Key, vars?: Record<string, string | number>) =>
-      interpolate((lang === 'ur' ? ur[key] : en[key]) ?? en[key], { cur: currencyLabel(lang, true, regionFrom({ currency })), ...vars }),
+      // A key with no text (for example the label of a unit or kind that arrived from another phone and this version does not know)
+      // shows its last word, "bags" for "unit.bags", instead of crashing the screen.
+      interpolate((lang === 'ur' ? ur[key] : en[key]) ?? en[key] ?? String(key).split('.').pop() ?? '', { cur: currencyLabel(lang, true, regionFrom({ currency })), ...vars }),
     [lang, currency],
   )
 
