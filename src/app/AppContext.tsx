@@ -7,6 +7,7 @@ import type { Lang, Phase, Project, ProjectMemberIdentity, Role, Settings } from
 import { en, type Key } from '../i18n/en'
 import { ur } from '../i18n/ur'
 import { interpolate } from '../lib/format'
+import { fallbackLabel } from '../lib/labels'
 import { can as canDo, type Action, type PermissionMap } from '../lib/permissions'
 import { currencyLabel, regionFrom, setRegion } from '../lib/region'
 
@@ -110,7 +111,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // {cur} in a text is the currency word of the field labels: "Amount ({cur})".
   const t = useCallback(
     (key: Key, vars?: Record<string, string | number>) =>
-      interpolate((lang === 'ur' ? ur[key] : en[key]) ?? en[key], { cur: currencyLabel(lang, true, regionFrom({ currency })), ...vars }),
+      interpolate((lang === 'ur' ? ur[key] : en[key]) ?? en[key] ?? fallbackLabel(key), {
+        cur: currencyLabel(lang, true, regionFrom({ currency })),
+        ...vars,
+      }),
     [lang, currency],
   )
 

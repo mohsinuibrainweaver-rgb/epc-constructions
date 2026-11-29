@@ -80,8 +80,10 @@ export const initials = (name: string): string =>
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('') || '?'
 
-export const interpolate = (text: string, vars?: Record<string, string | number>): string =>
-  vars ? text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`)) : text
+export const interpolate = (text: string | null | undefined, vars?: Record<string, string | number>): string => {
+  const source = typeof text === 'string' ? text : ''
+  return vars ? source.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`)) : source
+}
 
 export const csvEscape = (v: unknown): string => {
   const s = v == null ? '' : String(v)
