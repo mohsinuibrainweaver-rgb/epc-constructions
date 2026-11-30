@@ -1,11 +1,12 @@
 import type { ElementType } from 'react'
-import { BrickWall, Flame, Grid3x3, HardHat, Hammer, PaintBucket, Package, Tractor, UserRound, Users, Wrench, Zap } from 'lucide-react'
+import { BrickWall, Building2, Flame, Grid3x3, HardHat, Hammer, PaintBucket, Package, Tractor, UserRound, Users, Wrench, Zap } from 'lucide-react'
 import type { VendorRole } from '@/db/types'
 import { cn } from '@/lib/utils'
 
 /** What the person does, as a picture. */
 const ICONS: Record<VendorRole, ElementType> = {
   builder: HardHat,
+  contractor: Building2,
   foreman: Users,
   carpenter: Hammer,
   painter: PaintBucket,

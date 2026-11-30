@@ -19,6 +19,7 @@ export type PayStatus = 'paid' | 'planned' | 'advance' | 'skipped'
 export type PayMode = 'cash' | 'bank'
 export type VendorRole =
   | 'builder'
+  | 'contractor'
   | 'foreman'
   | 'carpenter'
   | 'painter'
@@ -45,6 +46,7 @@ export const MISC_TYPES: MiscType[] = [
 ]
 export const VENDOR_ROLES: VendorRole[] = [
   'builder',
+  'contractor',
   'foreman',
   'carpenter',
   'painter',

@@ -102,6 +102,7 @@ export const ur: Record<Key, string> = {
   'misc.other': 'دیگر',
 
   'role.builder': 'پراجیکٹ ممبر',
+  'role.contractor': 'ٹھیکیدار',
   'role.foreman': 'مزدوروں کا فورمین',
   'role.carpenter': 'کارپینٹر',
   'role.painter': 'پینٹر',

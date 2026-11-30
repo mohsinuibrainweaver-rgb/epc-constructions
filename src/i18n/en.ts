@@ -100,6 +100,7 @@ export const en = {
   'misc.other': 'Other',
 
   'role.builder': 'Project member',
+  'role.contractor': 'Contractor',
   'role.foreman': 'Labour foreman',
   'role.carpenter': 'Carpenter',
   'role.painter': 'Painter',
