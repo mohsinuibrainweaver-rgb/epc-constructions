@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { checkPassword } from '@/lib/password'
 import { cleanInviteCode, isCompleteInviteCode } from '@/lib/invite'
-import { recoverySupabase } from '@/sync/supabase'
+import { clearPasswordRecoveryRequest, recoverySupabase } from '@/sync/supabase'
 
 /** The destination of Supabase's password-recovery email. The recovery link creates a short-lived session first. */
 export function ResetPassword() {
@@ -55,6 +55,7 @@ export function ResetPassword() {
   }, [])
 
   const openSignIn = () => {
+    clearPasswordRecoveryRequest()
     const next = new URLSearchParams({ passwordReset: '1', type: 'signin' })
     if (isCompleteInviteCode(invite)) next.set('invite', invite)
     nav(`/?${next.toString()}`, { replace: true })
@@ -86,6 +87,8 @@ export function ResetPassword() {
       if (signOutError) {
         setDone(false)
         setError(signOutError.message)
+      } else {
+        clearPasswordRecoveryRequest()
       }
     }
     setBusy(false)

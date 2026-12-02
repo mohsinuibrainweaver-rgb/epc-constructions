@@ -5,7 +5,7 @@ import { Field } from '@/components/common'
 import { AuthSubmit } from '@/components/AuthSubmit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { supabase } from '@/sync/supabase'
+import { markPasswordRecoveryRequested, supabase } from '@/sync/supabase'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -40,6 +40,7 @@ export function ForgotPassword({ initialEmail, onBack }: { initialEmail: string;
 
     setBusy(true)
     const target = new URL('/reset-password', window.location.origin)
+    target.searchParams.set('recovery', '1')
     const invite = new URLSearchParams(window.location.search).get('invite')
     if (invite) target.searchParams.set('invite', invite)
     const { error: requestError } = await supabase.auth.resetPasswordForEmail(address, {
@@ -51,6 +52,7 @@ export function ForgotPassword({ initialEmail, onBack }: { initialEmail: string;
       setError(/rate limit|security purposes/i.test(requestError.message) ? t('fp.wait', { time: '1:00' }) : requestError.message)
       return
     }
+    markPasswordRecoveryRequested()
     // Supabase intentionally returns success for unknown addresses too.
     setSent(true)
   }
