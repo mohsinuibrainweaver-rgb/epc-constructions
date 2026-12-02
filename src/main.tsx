@@ -67,9 +67,9 @@ function Gate() {
   if (configured && session && device.state === 'ok' && projectsLoading) {
     return (
       <main className="grid min-h-dvh place-items-center px-4">
-        <div role="status" aria-live="polite" className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
-          <Loader2 aria-hidden="true" className="size-5 animate-spin text-primary" />
-          {t('sync.fetchingProjects')}
+        <div role="status" aria-live="polite">
+          <Loader2 aria-hidden="true" className="size-7 animate-spin text-primary" />
+          <span className="sr-only">{t('sync.fetchingProjects')}</span>
         </div>
       </main>
     )
