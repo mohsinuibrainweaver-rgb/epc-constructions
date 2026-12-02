@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Dialog, EmptyState } from '@/components/common'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Banknote, Bell, BellOff, Boxes, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, Ellipsis, FileSignature, FileText, FolderOpen, GitCompareArrows, House, KeyRound, Layers3, Loader2, LogOut, Plus, ReceiptText, RefreshCw, Scale, Search, Settings as SettingsIcon, ShieldCheck, TriangleAlert, Users, WifiOff } from 'lucide-react'
+import { Banknote, Bell, BellOff, Boxes, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, Ellipsis, FileSignature, FileText, FolderOpen, GitCompareArrows, House, KeyRound, Layers3, Loader2, LogOut, Monitor, Moon, Plus, ReceiptText, RefreshCw, Scale, Search, Settings as SettingsIcon, ShieldCheck, Sun, TriangleAlert, Users, WifiOff } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { BrandLogo, BrandMark } from '@/components/Brand'
 import { useApp } from '@/app/AppContext'
@@ -12,9 +12,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dropdown } from '@/components/ui/dropdown'
+import { ViewTabs } from '@/components/ui/tabs'
+import { setThemePref, useTheme, type ThemePref } from '@/theme'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useConflictCount, useContracts, usePayments, usePhases } from '@/db/hooks'
 import { setSetting } from '@/db/actions'
+import type { Lang } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { addPaymentPath } from '@/lib/addLink'
 import { initials, todayISO } from '@/lib/format'
@@ -43,7 +46,6 @@ const NAV: { to: string; key: Key; icon: typeof House; end?: boolean; ownerOnly?
   { to: '/statements', key: 'nav.statements', icon: FileText, permission: 'viewStatements' },
   { to: '/files', key: 'nav.files', icon: FolderOpen, permission: 'viewFiles' },
   { to: '/roles', key: 'nav.roles', icon: ShieldCheck, ownerOnly: true },
-  { to: '/settings', key: 'nav.settings', icon: SettingsIcon },
 ]
 
 function useOnline(): boolean {
@@ -136,11 +138,12 @@ function AlertsBell({ conflicts, onReviewConflicts }: { conflicts: number; onRev
 
 /** Account actions stay one tap away on every regular screen, on phones and in the desktop sidebar. */
 function AccountMenu({ phone = false }: { phone?: boolean }) {
-  const { t, settings, isOwner } = useApp()
+  const { t, lang, settings, isOwner } = useApp()
   const sync = useSync()
   const [open, setOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const theme = useTheme()
   const who = settings.userName || t(settings.role === 'investor' ? 'set.roleInvestor' : 'set.roleBuilder')
 
   const signOut = async () => {
@@ -184,9 +187,44 @@ function AccountMenu({ phone = false }: { phone?: boolean }) {
         align={phone ? 'end' : 'start'}
         className={cn('p-1', phone ? 'w-[min(13.5rem,calc(100vw-2rem))]' : 'w-[min(12.5rem,calc(100vw-2rem))]')}
       >
-        <div className={cn('border-b', phone ? 'px-2.5 py-2' : 'px-2.5 py-1.5')}>
+        <div className={phone ? 'px-2.5 py-2' : 'px-2.5 py-1.5'}>
           <p className="truncate text-sm font-semibold">{who}</p>
           {sync.session?.user.email && <p className="truncate text-[0.6875rem] text-muted-foreground">{sync.session.user.email}</p>}
+        </div>
+        {/* A shortcut to the same choice as Settings > Preferences > Theme. Kept on this device. */}
+        <div className={cn('grid gap-1', phone ? 'px-2.5 py-2' : 'px-2.5 py-1.5')}>
+          <p aria-hidden="true" className="text-[0.6875rem] font-semibold text-muted-foreground">{t('set.themeLabel')}</p>
+          <ViewTabs
+            fill
+            size="xs"
+            label={t('set.themeLabel')}
+            value={theme.pref}
+            onValueChange={(v) => setThemePref(v as ThemePref)}
+            tabs={([['system', Monitor], ['light', Sun], ['dark', Moon]] as const).map(([value, Icon]) => ({
+              value,
+              label: (
+                <>
+                  <Icon aria-hidden="true" />
+                  <span className="sr-only">{t(`set.theme.${value}` as Key)}</span>
+                </>
+              ),
+            }))}
+          />
+        </div>
+        {/* A shortcut to the same choice as Settings > Preferences > Language. Each language is written in its own script. */}
+        <div className={cn('grid gap-1', phone ? 'px-2.5 pb-2' : 'px-2.5 pb-1.5')}>
+          <p aria-hidden="true" className="text-[0.6875rem] font-semibold text-muted-foreground">{t('set.language')}</p>
+          <ViewTabs
+            fill
+            size="xs"
+            label={t('set.language')}
+            value={lang}
+            onValueChange={(v) => void setSetting('language', v as Lang)}
+            tabs={[
+              { value: 'en', label: 'English', lang: 'en' },
+              { value: 'ur', label: 'اردو', lang: 'ur' },
+            ]}
+          />
         </div>
         <Link
           to="/settings/account"
@@ -359,7 +397,6 @@ export function Shell() {
     { to: '/files', key: 'nav.files', icon: FolderOpen, permission: 'viewFiles' },
     { to: '/projects', key: 'nav.projects', icon: FolderOpen },
     { to: '/roles', key: 'nav.roles', icon: ShieldCheck, ownerOnly: true },
-    { to: '/settings', key: 'nav.settings', icon: SettingsIcon },
   ]
   const accessibleMoreItems = moreItems.filter(({ ownerOnly, permission }) => (!ownerOnly || isOwner()) && (!permission || can(permission)))
   const allMobileTabs = [
