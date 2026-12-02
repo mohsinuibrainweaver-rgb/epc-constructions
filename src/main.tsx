@@ -46,7 +46,9 @@ function Gate() {
   // Supabase recovery links intentionally create a short-lived session. Never let that session
   // enter the project UI, even if Supabase redirected to the site root instead of the requested path.
   if (configured && passwordRecovery && location.pathname !== '/reset-password') {
-    return <Navigate to={`/reset-password${location.search}`} replace />
+    // Keep the fragment until the isolated recovery client has exchanged it. Dropping the hash here
+    // can discard Supabase's one-time access token before the new-password form receives a session.
+    return <Navigate to={`/reset-password${location.search}${location.hash}`} replace />
   }
   // Password recovery creates a temporary authenticated session, but it must remain on the reset form
   // instead of entering the project UI before the person has chosen their new password.

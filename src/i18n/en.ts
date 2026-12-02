@@ -1099,7 +1099,7 @@ export const en = {
   'auth.forgotTitle': 'Reset your password',
   'auth.forgotBody': 'Enter your account email and we will send you a secure password reset link.',
   'auth.sendReset': 'Send reset link',
-  'auth.resetSent': 'If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.',
+  'auth.resetSent': 'If an account exists for this email, a password reset link has been sent. Use only the newest email; requesting another link makes older links invalid.',
   'auth.backToSignIn': 'Back to sign in',
   'auth.newPasswordTitle': 'Choose a new password',
   'auth.newPasswordBody': 'Enter a new password for your account.',

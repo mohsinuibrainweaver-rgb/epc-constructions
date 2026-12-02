@@ -42,11 +42,15 @@ export const passwordRecoveryInUrl = (() => {
       query.get('recovery') === '1' ||
       hash.get('type') === 'recovery' ||
       query.get('type') === 'recovery'
+    const recoveryError =
+      hash.get('error_code') === 'otp_expired' ||
+      query.get('error_code') === 'otp_expired' ||
+      /email link is invalid|expired/i.test(hash.get('error_description') ?? query.get('error_description') ?? '')
     // Some Supabase recovery callbacks use a one-time `code` instead of a hash token. If a
     // provider/browser drops the requested path, the recent request marker still keeps that code
     // inside the isolated reset flow rather than letting the normal sign-in client consume it.
     const recoveryCallback = query.has('code') || hash.has('access_token') || query.has('error_code') || hash.has('error_code')
-    return explicitRecovery || (recentlyRequestedPasswordRecovery() && recoveryCallback)
+    return explicitRecovery || recoveryError || (recentlyRequestedPasswordRecovery() && recoveryCallback)
   } catch {
     return false
   }
