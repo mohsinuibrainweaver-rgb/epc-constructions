@@ -12,7 +12,7 @@
   --background: #ffffff;
   /* The page behind the cards: a neutral light grey, so white cards lift off it. The top bar, fields and popovers
      stay on --background (white). Every grey in the app is neutral (red = green = blue), never blue-tinted slate. */
-  --canvas: #f5f5f5;
+  --canvas: #f3f4f6;
   --foreground: #171717;
   --card: #ffffff;
   --card-foreground: #171717;
@@ -20,7 +20,7 @@
   --popover-foreground: #171717;
   --primary: #4338ca;
   --primary-foreground: #ffffff;
-  --secondary: #eef0ff; /* the brand tint: selected choices */
+  --secondary: #e9ebff; /* the brand tint: selected choices */
   --secondary-foreground: #3730a3;
   --muted: #f0f0f0;
   --muted-foreground: #525252; /* 7.8:1 on white, 7.2:1 on the canvas */
@@ -186,7 +186,7 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    background: var(--canvas);
+    background: var(--background);
     /* No grey flash on a tap: every control has its own pressed state. */
     -webkit-tap-highlight-color: transparent;
     /* Pulling down at the top must not reload the page and throw away a half-filled payment (Android Chrome). The bounce stays. */
@@ -224,7 +224,7 @@
   }
   body {
     @apply text-foreground font-sans antialiased;
-    background: var(--canvas);
+    background: var(--background);
     min-height: 100dvh;
     font-size: 1rem;
     line-height: 1.5;

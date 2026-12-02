@@ -33,7 +33,7 @@ function Kpi({ label, value, icon: Icon, mesh, to, children, corner, className }
     <Link
       to={to}
       className={cn(
-        '@container group relative flex flex-col gap-2 rounded-xl border p-3 transition-shadow duration-150 hover:shadow-md sm:gap-3 sm:p-4',
+        '@container group relative flex flex-col gap-2 rounded-xl border p-3 shadow-md transition-shadow duration-150 hover:shadow-lg sm:gap-3 sm:p-4',
         meshCard(mesh),
         className,
       )}

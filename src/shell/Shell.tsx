@@ -442,7 +442,7 @@ export function Shell() {
         <AccountMenu />
       </aside>
 
-      <div className="flex min-h-[calc(100dvh-2*var(--page-gap))] min-w-0 flex-col overflow-clip bg-card sm:rounded-2xl sm:border sm:shadow-sm print:min-h-0 print:overflow-visible print:rounded-none print:border-0 print:bg-white print:shadow-none">
+      <div className="flex min-h-[calc(100dvh-2*var(--page-gap))] min-w-0 flex-col overflow-clip bg-canvas sm:rounded-2xl sm:border sm:shadow-sm print:min-h-0 print:overflow-visible print:rounded-none print:border-0 print:bg-white print:shadow-none">
         <header className={cn('sticky top-0 z-20 border-b bg-card pt-[env(safe-area-inset-top)] sm:hidden print:hidden', fullscreen && 'hidden')}>
           <div className="container-page flex min-h-14 items-center gap-3">
             <Link
