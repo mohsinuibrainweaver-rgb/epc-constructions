@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { LanguageSwitcher } from '@/components/LanguageSwitcher'
 import { ForgotPassword } from '@/pages/ForgotPassword'
-import { recallReset } from '@/auth/passwordReset'
 import { ConfirmStatus, PasswordInput, PasswordStrength } from '@/components/PasswordFields'
 import { checkPassword } from '@/lib/password'
 import { cleanInviteCode, inviteJoinLink, isCompleteInviteCode } from '@/lib/invite'
@@ -40,8 +39,7 @@ export function SignIn() {
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<{ form?: string; name?: string; email?: string; password?: string; confirm?: string }>({})
   const [notice, setNotice] = useState(() => params.get('passwordReset') === '1' ? t('auth.passwordUpdatedSignIn') : '')
-  // A phone can reload the app while the person reads the code in their mail app; then it opens straight on the code step.
-  const [forgot, setForgot] = useState(() => Boolean(supabase && (params.get('forgot') === '1' || recallReset())))
+  const [forgot, setForgot] = useState(() => Boolean(supabase && params.get('forgot') === '1'))
   const formRef = useRef<HTMLFormElement>(null)
   const uid = useId()
   const strengthId = `${uid}-strength`
@@ -134,14 +132,6 @@ export function SignIn() {
           <ForgotPassword
             initialEmail={email}
             onBack={() => setForgot(false)}
-            onDone={(done) => {
-              setForgot(false)
-              setMode('signin')
-              setEmail(done)
-              setPassword('')
-              setErrors({})
-              setNotice(t('fp.done'))
-            }}
           />
         ) : (
         <Tabs value={mode} onValueChange={switchMode} className="w-full">
