@@ -9,7 +9,7 @@ import { changedEmail, checkNewPassword, codeEmail, codeHash, emailHash, hmac, r
 const stubs = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
 create schema auth; create schema storage;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}'::jsonb);
 create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
 create function auth.uid() returns uuid language sql stable as $$ select nullif((coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb) ->> 'sub', '')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
@@ -30,7 +30,7 @@ await db.exec(schema)
 const PEPPER = 'test-pepper-test-pepper-test-pepper-1234'
 const ALICE = 'aaaaaaaa-0000-0000-0000-000000000001'
 const BOB = 'bbbbbbbb-0000-0000-0000-000000000002'
-await db.exec(`insert into auth.users (id, email) values ('${ALICE}', 'alice@example.com'), ('${BOB}', 'bob@example.com');
+await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ('${ALICE}', 'alice@example.com', '{"name":"Alice"}'), ('${BOB}', 'bob@example.com', '{"name":"Bob"}');
   insert into auth.sessions (user_id) values ('${ALICE}'), ('${ALICE}'), ('${BOB}')`)
 
 // How each pwreset_* function takes its named arguments, in order.

@@ -26,11 +26,32 @@ const Files = lazy(() => import('./pages/Files').then((m) => ({ default: m.Files
 const Contracts = lazy(() => import('./pages/Contracts').then((m) => ({ default: m.Contracts })))
 const ContractDetail = lazy(() => import('./pages/Contracts').then((m) => ({ default: m.ContractDetail })))
 const Statements = lazy(() => import('./pages/Statements').then((m) => ({ default: m.Statements })))
+const Roles = lazy(() => import('./pages/Roles').then((m) => ({ default: m.Roles })))
 const SettingsLayout = lazy(() => import('./pages/settings/SettingsPages').then((m) => ({ default: m.SettingsLayout })))
 const SettingsIndex = lazy(() => import('./pages/settings/SettingsPages').then((m) => ({ default: m.SettingsIndex })))
 const SettingsSectionPage = lazy(() => import('./pages/settings/SettingsPages').then((m) => ({ default: m.SettingsSectionPage })))
 const More = lazy(() => import('./pages/Misc').then((m) => ({ default: m.More })))
 const NotFound = lazy(() => import('./pages/Misc').then((m) => ({ default: m.NotFound })))
+
+function AddPaymentGate() {
+  const { can } = useApp()
+  return can('addPayments') ? <AddPayment /> : <Navigate to="/" replace />
+}
+
+function EditPaymentGate() {
+  const { can } = useApp()
+  return can('viewLedger') && can('editPayments') ? <AddPayment /> : <Navigate to="/" replace />
+}
+
+function PermissionGate({ permission, children }: { permission: import('./lib/permissions').Action; children: ReactNode }) {
+  const { can } = useApp()
+  return can(permission) ? children : <Navigate to="/" replace />
+}
+
+function OwnerRolesGate() {
+  const { isOwner } = useApp()
+  return isOwner() ? <Roles /> : <Navigate to="/" replace />
+}
 
 function Loading() {
   return (
@@ -79,27 +100,29 @@ export default function App() {
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/projects/new" element={<ProjectForm />} />
         <Route path="/join" element={<JoinProject />} />
+        <Route path="/api/invite" element={<JoinProject />} />
         <Route path="/projects/:id/edit" element={<ProjectForm />} />
         <Route element={<Shell />}>
           <Route index element={<Home />} />
           <Route path="projects" element={<Projects />} />
-          <Route path="phases" element={<Phases />} />
-          <Route path="phases/:id" element={<PhaseDetail />} />
-          <Route path="vendors" element={<Vendors />} />
-          <Route path="vendors/:id" element={<VendorDetail />} />
-          <Route path="ledger" element={<Ledger />} />
-          <Route path="add" element={<AddPayment />} />
-          <Route path="payments/:id" element={<AddPayment />} />
-          <Route path="reports" element={<Reports />} />
-          <Route path="compare" element={<Compare />} />
-          <Route path="forecast" element={<Forecast />} />
-          <Route path="plans" element={<Plans />} />
-          <Route path="settlement" element={<Settlement />} />
-          <Route path="contracts" element={<Contracts />} />
-          <Route path="contracts/:id" element={<ContractDetail />} />
-          <Route path="statements" element={<Statements />} />
+          <Route path="phases" element={<PermissionGate permission="viewPhases"><Phases /></PermissionGate>} />
+          <Route path="phases/:id" element={<PermissionGate permission="viewPhases"><PhaseDetail /></PermissionGate>} />
+          <Route path="vendors" element={<PermissionGate permission="viewVendors"><Vendors /></PermissionGate>} />
+          <Route path="vendors/:id" element={<PermissionGate permission="viewVendors"><VendorDetail /></PermissionGate>} />
+          <Route path="ledger" element={<PermissionGate permission="viewLedger"><Ledger /></PermissionGate>} />
+          <Route path="add" element={<AddPaymentGate />} />
+          <Route path="payments/:id" element={<EditPaymentGate />} />
+          <Route path="reports" element={<PermissionGate permission="viewReports"><Reports /></PermissionGate>} />
+          <Route path="compare" element={<PermissionGate permission="viewCompare"><Compare /></PermissionGate>} />
+          <Route path="forecast" element={<PermissionGate permission="viewForecast"><Forecast /></PermissionGate>} />
+          <Route path="plans" element={<PermissionGate permission="viewPlans"><Plans /></PermissionGate>} />
+          <Route path="settlement" element={<PermissionGate permission="viewSettlement"><Settlement /></PermissionGate>} />
+          <Route path="contracts" element={<PermissionGate permission="viewContracts"><Contracts /></PermissionGate>} />
+          <Route path="contracts/:id" element={<PermissionGate permission="viewContracts"><ContractDetail /></PermissionGate>} />
+          <Route path="statements" element={<PermissionGate permission="viewStatements"><Statements /></PermissionGate>} />
+          <Route path="roles" element={<OwnerRolesGate />} />
           <Route path="materials" element={<Navigate to="/reports" replace />} />
-          <Route path="files" element={<Files />} />
+          <Route path="files" element={<PermissionGate permission="viewFiles"><Files /></PermissionGate>} />
           <Route path="more" element={<More />} />
           <Route path="settings" element={<SettingsLayout />}>
             <Route index element={<SettingsIndex />} />

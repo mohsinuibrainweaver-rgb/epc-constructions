@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 const stubs = `
 create role anon nologin; create role authenticated nologin;
 create schema auth; create schema storage;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}'::jsonb);
 create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
 create function auth.uid() returns uuid language sql stable as $$ select nullif((coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb) ->> 'sub', '')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
@@ -35,7 +35,7 @@ await db.exec(`
   drop table public.payment_plans, public.transfers, public.materials, public.project_files, public.push_subscriptions, public.push_log, public.contracts;
   alter table public.projects drop column plot_cost, drop column fee_basis, drop column fee_amount, drop column fee_percent, drop column retainer_amount, drop column retainer_start, drop column retainer_end;
   alter table public.phases drop column fee_kind, drop column fee_value, drop column done;
-  alter table public.payments drop column plan_id, drop column approval, drop column approved_by, drop column approved_at, drop column reject_reason, drop column contract_id, drop column bank_name, drop column bank_account, drop column bank_ref, drop column quantity, drop column unit;
+  alter table public.payments drop column plan_id, drop column approval, drop column approved_by, drop column approved_at, drop column reject_reason, drop column project_cash_amount, drop column contract_id, drop column bank_name, drop column bank_account, drop column bank_ref, drop column quantity, drop column unit;
   alter table public.vendors drop column bank_name;
 `)
 await db.exec(schema)
@@ -44,7 +44,7 @@ await db.exec('grant all on all tables in schema public to authenticated; grant 
 
 const A = 'aaaaaaaa-0000-0000-0000-000000000001', B = 'bbbbbbbb-0000-0000-0000-000000000002', C = 'cccccccc-0000-0000-0000-000000000003'
 const P = '11111111-1111-1111-1111-111111111111'
-await db.exec(`insert into auth.users values ('${A}','a@x.com'),('${B}','b@x.com'),('${C}','c@x.com')`)
+await db.exec(`insert into auth.users values ('${A}','a@x.com',null,'{"name":"Account A"}'),('${B}','b@x.com',null,'{"name":"Account B"}'),('${C}','c@x.com',null,'{"name":"Account C"}')`)
 const as = async (id: string, email: string) => {
   await db.exec('reset role')
   await db.exec(`select set_config('request.jwt.claims', '{"sub":"${id}","email":"${email}"}', false); set role authenticated`)
@@ -112,13 +112,16 @@ const inviteCode = (await db.query<{ code: string }>('select code from project_i
 
 await as(B, 'b@x.com')
 assert.equal(await count('transfers'), 0, 'B sees nothing before joining')
+assert.equal((await db.query<{ s: string }>(`select invite_status('${inviteCode}') ->> 'status' as s`)).rows[0].s, 'available', 'a valid invite is available before joining')
 await db.exec(`select join_project('${inviteCode}')`)
+assert.equal((await db.query<{ s: string }>(`select invite_status('${inviteCode}') ->> 'status' as s`)).rows[0].s, 'already_member', 'the accepted link recognizes its existing member')
 assert.equal(await count('transfers'), 1); assert.equal(await count('payment_plans'), 1); assert.equal(await count('payments'), 2); assert.equal(await count('materials'), 1, 'B sees the material line'); assert.equal(await count('project_files'), 1, 'B sees the file row'); assert.equal(await count('contracts'), 1, 'B sees the contract')
 // A builder cannot add a transfer: the write is ignored (see scripts/roles-test.ts for the rest of the role rules).
 await db.exec(`insert into transfers (id, project_id, date, amount, kind, created_at, updated_at) values ('55555555-5555-5555-5555-555555555555','${P}','2026-11-09',25000,'fee',2,2)`)
 assert.equal(await count('transfers'), 1, 'the builder\'s transfer was ignored')
 
 await as(C, 'c@x.com')
+assert.equal((await db.query<{ s: string }>(`select invite_status('${inviteCode}') ->> 'status' as s`)).rows[0].s, 'invalid', 'a used invite is invalid for a stranger')
 assert.equal(await count('transfers'), 0); assert.equal(await count('payment_plans'), 0); assert.equal(await count('materials'), 0, 'stranger sees no materials'); assert.equal(await count('project_files'), 0, 'stranger sees no files'); assert.equal(await count('contracts'), 0, 'stranger sees no contracts')
 await assert.rejects(db.exec(`insert into contracts (id, project_id, title, amount, date, created_at, updated_at) values ('99999999-0000-0000-0000-000000000009','${P}','x',1,'2026-11-01',3,3)`), /row-level security/)
 await assert.rejects(db.exec(`insert into materials (id, project_id, date, item, quantity, unit, rate, amount, created_at, updated_at) values ('99999999-9999-9999-9999-999999999999','${P}','2026-11-09','x',1,'bag',1,1,3,3)`), /row-level security/)
@@ -155,6 +158,15 @@ await db.exec(`update push_subscriptions set reminder_hour = 22 where endpoint =
 await as(A, 'a@x.com')
 assert.equal((await mine())[0].reminder_hour, 0, 'B cannot change A\'s device')
 console.log('push preferences: ok')
+
+// Per-member project cash is additive: the transfer names its holder, and a payment stores only the part used from that cash.
+await as(A, 'a@x.com')
+await db.exec(`update transfers set member_id = '${B}' where id = '33333333-3333-3333-3333-333333333333'`)
+await db.exec(`update payments set project_cash_amount = 50000 where id = '44444444-4444-4444-4444-444444444444'`)
+assert.equal((await db.query<{ member_id: string }>(`select member_id from transfers where id = '33333333-3333-3333-3333-333333333333'`)).rows[0].member_id, B)
+assert.equal(Number((await db.query<{ project_cash_amount: string }>(`select project_cash_amount from payments where id = '44444444-4444-4444-4444-444444444444'`)).rows[0].project_cash_amount), 50000)
+await assert.rejects(db.exec(`update payments set project_cash_amount = amount + 1 where id = '44444444-4444-4444-4444-444444444444'`), /./, 'project cash cannot exceed the payment')
+console.log('member project cash columns: ok')
 
 // Bank details of a transfer: stored on the payment and the vendor, empty by default, and only members see them.
 await as(A, 'a@x.com')

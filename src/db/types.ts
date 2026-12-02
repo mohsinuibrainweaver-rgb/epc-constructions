@@ -2,6 +2,7 @@
 // synced to a backend later without changing the shape.
 export type Lang = 'en' | 'ur'
 export type Role = 'investor' | 'builder'
+export interface ProjectMemberIdentity { userId: string; name?: string; email?: string }
 
 export type Category = 'material' | 'labour' | 'machinery' | 'fees' | 'misc'
 export type MiscType =
@@ -18,6 +19,7 @@ export type PayStatus = 'paid' | 'planned' | 'advance' | 'skipped'
 export type PayMode = 'cash' | 'bank'
 export type VendorRole =
   | 'builder'
+  | 'contractor'
   | 'foreman'
   | 'carpenter'
   | 'painter'
@@ -44,6 +46,7 @@ export const MISC_TYPES: MiscType[] = [
 ]
 export const VENDOR_ROLES: VendorRole[] = [
   'builder',
+  'contractor',
   'foreman',
   'carpenter',
   'painter',
@@ -144,7 +147,10 @@ export interface Payment extends Stamped {
   purpose: string
   status: PayStatus
   mode: PayMode
-  paidBy: Role
+  /** Project member id for new rows; legacy rows contain "investor" or "builder". */
+  paidBy: string
+  /** Part of this payment funded from project cash held by `paidBy`. Missing on legacy rows; 0 means the member used their own money. */
+  projectCashAmount?: number | null
   note?: string
   addedBy: string
   /** Set on a payment that a weekly plan created. */
@@ -168,12 +174,14 @@ export interface Payment extends Stamped {
   unit?: MaterialUnit | null
 }
 
-/** Money moving between the two people. All but 'return' go from the investor to the builder. */
+/** Money moving between the project owner and a project member. */
 export type TransferKind = 'advance' | 'topup' | 'reimbursement' | 'return' | 'fee'
 export const TRANSFER_KINDS: TransferKind[] = ['advance', 'topup', 'reimbursement', 'return', 'fee']
 
 export interface Transfer extends Stamped {
   projectId: string
+  /** Member receiving/returning the money. Missing on legacy aggregate transfers. */
+  memberId?: string | null
   date: string
   amount: number
   kind: TransferKind
@@ -191,7 +199,7 @@ export interface PaymentPlan extends Stamped {
   phaseId?: string
   category: Category
   mode: PayMode
-  paidBy: Role
+  paidBy: string
   startDate: string
   /** The last date for which a payment was created, so none is created twice. */
   generatedThrough?: string

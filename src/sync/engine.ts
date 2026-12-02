@@ -6,6 +6,7 @@ import { TABLES, type TableDef } from './mapping'
 import { recordConflicts, staleIds } from './conflicts'
 import { fillDefaults } from './payload'
 import { mimeForPath, storageExt } from '../lib/media'
+import { purgeRevokedProjects } from '../db/access'
 
 export type SyncState = 'off' | 'signedOut' | 'idle' | 'syncing' | 'offline' | 'error'
 
@@ -51,8 +52,22 @@ export const onRefused = (f: (n: number) => void): (() => void) => {
   }
 }
 
+export interface RevokedAccessNotice {
+  projectId: string
+  projectName: string
+}
+const revokedAccessListeners = new Set<(notice: RevokedAccessNotice) => void>()
+/** Announces a server-side membership removal after this device has safely cleared that project's local cache. */
+export const onAccessRevoked = (listener: (notice: RevokedAccessNotice) => void): (() => void) => {
+  revokedAccessListeners.add(listener)
+  return () => {
+    revokedAccessListeners.delete(listener)
+  }
+}
+
 const EPOCH = '1970-01-01T00:00:00+00:00'
 const PAGE = 1000
+const MEMBERSHIP_SCOPE = 'sync.membershipScope'
 
 export async function countPending(): Promise<number> {
   const counts = await Promise.all(TABLES.map((d) => d.table.where('dirty').equals(1).count()))
@@ -264,19 +279,60 @@ async function pull(): Promise<void> {
   }
 }
 
-/**
- * This person's role in each project, from the server (project_members), kept as `member.role.<project id>` so the app can use it
- * offline. The role belongs to the project, not to the phone.
- */
-export async function refreshMembership(): Promise<void> {
-  if (!supabase || !userId) return
+/** Keeps this account's membership and individual project permissions available offline. */
+export async function refreshMembership(): Promise<boolean> {
+  if (!supabase || !userId) return false
   const { data, error } = await supabase.from('project_members').select('project_id, role').eq('user_id', userId)
-  if (error) return
+  if (error) return false
   const rows = (data ?? []) as { project_id: string; role: string }[]
+  const nextScope = [...new Set(rows.map((row) => row.project_id))].sort()
+  const previousScope = ((await db.settings.get(MEMBERSHIP_SCOPE))?.value as string[] | undefined) ?? []
+  const scopeChanged = previousScope.length !== nextScope.length || previousScope.some((id, index) => id !== nextScope[index])
   const keep = new Set(rows.map((r) => `member.role.${r.project_id}`))
   const old = ((await db.settings.toCollection().primaryKeys()) as string[]).filter((k) => k.startsWith('member.role.') && !keep.has(k))
-  await db.settings.bulkDelete(old)
+  const accessibleProjectIds = rows.map((row) => row.project_id)
+  const accessible = new Set(accessibleProjectIds)
+  // Older clients removed the membership setting but left the clean server cache behind. Include those stale rows too,
+  // while preserving dirty projects that were created locally and have not reached the server yet.
+  const staleProjects = (await db.projects.toArray()).filter(
+    (project) => !project.deletedAt && project.dirty !== 1 && !accessible.has(project.id),
+  )
+  const revokedProjectIds = [...new Set([
+    ...old.map((key) => key.slice('member.role.'.length)).filter(Boolean),
+    ...staleProjects.map((project) => project.id),
+  ])]
+  const revokedProjects = (await db.projects.bulkGet(revokedProjectIds))
+    .filter((project): project is Project => Boolean(project))
+    .map((project) => ({ projectId: project.id, projectName: project.name }))
+  await purgeRevokedProjects(revokedProjectIds, accessibleProjectIds)
+  for (const notice of revokedProjects) revokedAccessListeners.forEach((listener) => listener(notice))
   await db.settings.bulkPut(rows.map((r) => ({ key: `member.role.${r.project_id}`, value: r.role })))
+  await db.settings.put({ key: MEMBERSHIP_SCOPE, value: nextScope })
+  const projectIds = rows.map((r) => r.project_id)
+  if (projectIds.length) {
+    const [{ data: permissionRows }, { data: memberRows }] = await Promise.all([
+      supabase.from('member_permissions').select('project_id, user_id, permission, enabled').eq('user_id', userId).in('project_id', projectIds),
+      supabase.from('project_members').select('project_id, user_id, display_name, email').in('project_id', projectIds),
+    ])
+    if (permissionRows) {
+      const byProject = new Map<string, Record<string, boolean>>()
+      for (const row of permissionRows as { project_id: string; user_id: string; permission: string; enabled: boolean }[]) {
+        const map = byProject.get(row.project_id) ?? {}
+        map[row.permission] = row.enabled
+        byProject.set(row.project_id, map)
+      }
+      await db.settings.bulkPut(projectIds.map((id) => ({ key: `member.permissions.${id}`, value: byProject.get(id) ?? {} })))
+    }
+    if (memberRows) {
+      await db.settings.bulkPut(projectIds.map((id) => ({
+        key: `project.members.${id}`,
+        value: (memberRows as { project_id: string; user_id: string; display_name: string | null; email: string | null }[])
+          .filter((member) => member.project_id === id)
+          .map((member) => ({ userId: member.user_id, name: member.display_name ?? undefined, email: member.email ?? undefined })),
+      })))
+    }
+  }
+  return scopeChanged
 }
 
 async function resetCursors(): Promise<void> {
@@ -290,10 +346,17 @@ async function backfillBlobs(): Promise<void> {
   const photos = (await db.files.toArray()).filter((f) => f.kind === 'photo' && f.path && !f.blob && !f.deletedAt).slice(0, 20)
   for (const f of photos) await ensureFileBlob(f)
   const thumbs = (await db.projects.toArray()).filter((p) => p.thumbnailPath && !p.thumbnail && !p.deletedAt)
-  for (const p of thumbs) {
-    const { data } = await supabase!.storage.from(BUCKET).download(p.thumbnailPath!)
-    if (data) await remoteTx([db.projects], () => db.projects.update(p.id, { thumbnail: data }).then(() => undefined))
-  }
+  for (const p of thumbs) await ensureProjectThumbnail(p)
+}
+
+/** Downloads a project cover uploaded from another device when a screen needs it immediately. */
+export async function ensureProjectThumbnail(project: Project): Promise<Blob | undefined> {
+  if (project.thumbnail) return project.thumbnail
+  if (!supabase || !project.thumbnailPath) return undefined
+  const { data } = await supabase.storage.from(BUCKET).download(project.thumbnailPath)
+  if (!data) return undefined
+  await remoteTx([db.projects], () => db.projects.update(project.id, { thumbnail: data }).then(() => undefined))
+  return data
 }
 
 export async function ensureAttachmentBlob(a: Attachment): Promise<Blob | undefined> {
@@ -334,7 +397,11 @@ export async function syncNow(): Promise<void> {
   try {
     const { data: claimed, error } = await supabase.rpc('claim_invites')
     if (error) throw named('claim_invites', error)
-    if (typeof claimed === 'number' && claimed > 0) await resetCursors() // new projects became visible
+    // Cursors are shared by all accessible projects in a table. If this account gains access to a
+    // project, its older rows can sit before an already-advanced cursor. Reset before pulling so a
+    // newly visible project is hydrated in full instead of showing only rows edited afterwards.
+    const membershipChanged = await refreshMembership()
+    if ((typeof claimed === 'number' && claimed > 0) || membershipChanged) await resetCursors()
     refusedNow = 0
     await push()
     await pull()
@@ -381,8 +448,8 @@ const schedule = (ms: number) => {
   pushTimer = setTimeout(() => void syncNow(), ms)
 }
 
-export function startSync(uid: string): void {
-  if (!supabase) return
+export function startSync(uid: string): Promise<void> {
+  if (!supabase) return Promise.resolve()
   stopSync()
   userId = uid
   set({ state: 'idle' })
@@ -408,7 +475,7 @@ export function startSync(uid: string): void {
 
   // Live updates: another phone saved something, so pull soon.
   const channel = supabase.channel('epc-sync')
-  for (const def of [...TABLES.map((d) => d.remote ?? d.name), 'project_members']) {
+  for (const def of [...TABLES.map((d) => d.remote ?? d.name), 'project_members', 'member_permissions', 'role_permissions']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table: def }, () => {
       clearTimeout(pullTimer)
       pullTimer = setTimeout(() => void syncNow(), 500)
@@ -420,7 +487,12 @@ export function startSync(uid: string): void {
   const interval = setInterval(() => void syncNow(), 60_000)
   stops.push(() => clearInterval(interval))
 
-  void syncNow()
+  // Re-read every accessible server row once when this browser session starts. Incremental cursors
+  // keep the one-minute/background syncs cheap, while this full reconciliation repairs an old or
+  // incomplete browser cache and guarantees that two devices start from the same server dataset.
+  // applyRows keeps newer unsent local edits, so offline work is not overwritten by this check.
+  // Let the caller distinguish this initial pull from later background syncs.
+  return resetCursors().then(() => syncNow())
 }
 
 export function stopSync(): void {

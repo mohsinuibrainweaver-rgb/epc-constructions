@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { LogIn, UserPlus } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BrandLogo } from '@/components/Brand'
 import { useApp } from '@/app/AppContext'
 import { Field } from '@/components/common'
@@ -12,6 +13,7 @@ import { ForgotPassword } from '@/pages/ForgotPassword'
 import { recallReset } from '@/auth/passwordReset'
 import { ConfirmStatus, PasswordInput, PasswordStrength } from '@/components/PasswordFields'
 import { checkPassword } from '@/lib/password'
+import { cleanInviteCode, inviteJoinLink, isCompleteInviteCode } from '@/lib/invite'
 import { supabase } from '@/sync/supabase'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -24,7 +26,11 @@ const MIN_PASSWORD = 6
  */
 export function SignIn() {
   const { t } = useApp()
-  const [mode, setMode] = useState<'signin' | 'create'>('signin')
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const invite = cleanInviteCode(params.get('invite') ?? '')
+  const invited = isCompleteInviteCode(invite)
+  const [mode, setMode] = useState<'signin' | 'create'>(() => invited && params.get('type') !== 'signin' ? 'create' : 'signin')
   const create = mode === 'create'
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -32,10 +38,10 @@ export function SignIn() {
   const [confirm, setConfirm] = useState('')
   const [confirmTouched, setConfirmTouched] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; confirm?: string }>({})
-  const [notice, setNotice] = useState('')
+  const [errors, setErrors] = useState<{ form?: string; name?: string; email?: string; password?: string; confirm?: string }>({})
+  const [notice, setNotice] = useState(() => params.get('passwordReset') === '1' ? t('auth.passwordUpdatedSignIn') : '')
   // A phone can reload the app while the person reads the code in their mail app; then it opens straight on the code step.
-  const [forgot, setForgot] = useState(() => Boolean(supabase && recallReset()))
+  const [forgot, setForgot] = useState(() => Boolean(supabase && (params.get('forgot') === '1' || recallReset())))
   const formRef = useRef<HTMLFormElement>(null)
   const uid = useId()
   const strengthId = `${uid}-strength`
@@ -47,6 +53,7 @@ export function SignIn() {
 
   const switchMode = (m: string) => {
     setMode(m as 'signin' | 'create')
+    setForgot(false)
     setConfirm('')
     setConfirmTouched(false)
     setErrors({})
@@ -75,17 +82,45 @@ export function SignIn() {
     setBusy(true)
     const creds = { email: email.trim(), password }
     if (create) {
-      const { data, error } = await supabase.auth.signUp({ ...creds, options: { data: { name: name.trim() } } })
-      if (error) setErrors({ password: error.message })
+      if (invited) {
+        const { data: validInvite, error: inviteError } = await supabase.rpc('signup_invite_is_valid', { p_code: invite })
+        if (inviteError || validInvite !== true) {
+          setErrors({ form: t('auth.inviteInvalid') })
+          setBusy(false)
+          return
+        }
+      }
+      const { data, error } = await supabase.auth.signUp({
+        ...creds,
+        options: {
+          data: { name: name.trim(), ...(invited ? { invite_code: invite } : {}) },
+          ...(invited ? { emailRedirectTo: inviteJoinLink(window.location.origin, invite, true) } : {}),
+        },
+      })
+      if (error) {
+        // The database trigger is the final, atomic guard. The invite can become unavailable between the pre-check and signup.
+        if (invited) {
+          const { data: stillValid } = await supabase.rpc('signup_invite_is_valid', { p_code: invite })
+          setErrors(stillValid === false ? { form: t('auth.inviteInvalid') } : { password: error.message })
+        } else setErrors({ password: error.message })
+      }
       // With "Confirm email" on, an email that already has an account comes back without an error and with no identities.
       else if (data.user && data.user.identities?.length === 0) setErrors({ email: t('auth.exists') })
       else {
         // With "Confirm email" on, no session comes back until the emailed link is used.
         if (!data.session) setNotice(t('auth.confirmEmail'))
+        else if (invited) {
+          const next = new URLSearchParams({ invite, accept: 'auto' })
+          nav(`/join?${next.toString()}`, { replace: true })
+        }
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword(creds)
       if (error) setErrors({ password: /invalid login/i.test(error.message) ? t('auth.wrongLogin') : error.message })
+      else if (invited) {
+        const next = new URLSearchParams({ invite, accept: 'auto' })
+        nav(`/join?${next.toString()}`, { replace: true })
+      }
     }
     setBusy(false)
   }
@@ -114,10 +149,15 @@ export function SignIn() {
             <TabsTrigger value="signin" className="flex-1 px-2 sm:px-4"><LogIn aria-hidden />{t('auth.signIn')}</TabsTrigger>
             <TabsTrigger value="create" className="flex-1 px-2 sm:px-4"><UserPlus aria-hidden />{t('auth.createAccount')}</TabsTrigger>
           </TabsList>
-          <TabsContent value={mode} className="grid gap-5">
+          <TabsContent value={mode} className="grid gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">{create ? t('auth.createTitle') : t('auth.title')}</h1>
 
-        <form ref={formRef} className="grid w-full gap-4" onSubmit={(e) => void submit(e)} noValidate>
+        <form ref={formRef} className="grid w-full gap-3" onSubmit={(e) => void submit(e)} noValidate>
+          {errors.form && (
+            <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm font-semibold text-destructive">
+              {errors.form}
+            </p>
+          )}
           {create && (
             <Field label={t('set.name')} error={errors.name}>
               <Input placeholder={t('ph.name')} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />

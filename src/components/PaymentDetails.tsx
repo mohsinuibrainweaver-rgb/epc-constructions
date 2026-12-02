@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { ExternalLink, FileText, Pencil, Video } from 'lucide-react'
+import { ExternalLink, FileText } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { ApprovalNotice } from '@/components/ApprovalActions'
-import { Dialog, StatusPill } from '@/components/common'
-import { AudioNote } from '@/components/FilePreview'
-import { Button } from '@/components/ui/button'
+import { StatusPill } from '@/components/common'
+import { AudioNote, MediaPreview } from '@/components/FilePreview'
+import { PaymentAttachmentsDialog } from '@/components/PaymentAttachmentsDialog'
+import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { useAttachments, useContracts, usePhases, useVendors } from '@/db/hooks'
 import type { Attachment, Payment } from '@/db/types'
 import type { Key } from '@/i18n/en'
@@ -13,8 +13,8 @@ import { fileSize, formatDate, money, moneyRate } from '@/lib/format'
 import { useObjectUrl } from '@/lib/image'
 import { hasQuantity, num, rateOf } from '@/lib/materials'
 import { attachmentMime, isAudio, isPictureOrVideo } from '@/lib/media'
-import { canChangePayment } from '@/lib/permissions'
 import { ensureAttachmentBlob } from '@/sync/engine'
+import { payerLabel } from '@/lib/members'
 
 /** One line of the details: what it is, and its value at the end. Left out by the caller when there is no value. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -27,15 +27,18 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** A receipt: a photo shows as itself, a video as a plain tile. Shown only when this device has the file. */
-function Proof({ file }: { file: Attachment }) {
+function Proof({ file, onOpen }: { file: Attachment; onOpen: () => void }) {
   const url = useObjectUrl(file.blob)
   if (!file.blob) return null
-  return file.blob.type.startsWith('image/') && url ? (
-    <img src={url} alt="" className="size-20 rounded-lg border object-cover" />
-  ) : (
-    <span aria-hidden="true" className="grid size-20 place-items-center rounded-lg border bg-muted text-muted-foreground">
-      <Video className="size-6" />
-    </span>
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={file.name}
+      className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted text-muted-foreground outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
+      {url && <MediaPreview url={url} blob={file.blob} playSize="sm" />}
+    </button>
   )
 }
 
@@ -85,15 +88,17 @@ function DocumentLine({ file }: { file: Attachment }) {
 }
 
 /**
- * Everything about one payment, opened by tapping its row on a phone (a bottom sheet), so the row itself can stay short.
- * Editing is one button away, and only where this person may change the payment.
+ * Read-only payment details. Selecting a payment opens this side drawer while editing remains a separate,
+ * permission-gated action in the payment list.
  */
 export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClose: () => void }) {
-  const { t, lang, project, phaseName, settings } = useApp()
+  const { t, lang, project, phaseName, can, membersOf } = useApp()
+  const members = membersOf(project?.id)
   const vendors = useVendors(project?.id)
   const phases = usePhases(project?.id)
   const contracts = useContracts(project?.id)
   const files = useAttachments(payment?.id)
+  const [galleryAttachmentId, setGalleryAttachmentId] = useState<string>()
   // The last payment is kept while the sheet slides away, so it does not empty first.
   const last = useRef<Payment | undefined>(undefined)
   if (payment) last.current = payment
@@ -107,24 +112,19 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
   const voices = files.filter((f) => isAudio(f))
   const documents = files.filter((f) => !isPictureOrVideo(f) && !isAudio(f))
 
+  useEffect(() => setGalleryAttachmentId(undefined), [payment?.id])
+
   return (
-    <Dialog
-      open={Boolean(payment)}
-      title={t('pay.details')}
-      onClose={onClose}
-      footer={
-        p && canChangePayment(settings.role, p) ? (
-          <Button asChild>
-            <Link to={`/payments/${p.id}`} onClick={onClose}>
-              <Pencil aria-hidden="true" />
-              {t('common.edit')}
-            </Link>
-          </Button>
-        ) : undefined
-      }
-    >
-      {p && (
-        <>
+    <>
+      <Drawer open={Boolean(payment)} onOpenChange={(open) => !open && onClose()}>
+        <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle className="text-lg font-semibold">{t('pay.details')}</DrawerTitle>
+          <DrawerDescription className="sr-only">{p?.purpose ?? t('pay.details')}</DrawerDescription>
+        </DrawerHeader>
+        <DrawerBody className="grid content-start gap-4 p-4 sm:p-5">
+          {p && (
+            <>
           <div className="flex items-start justify-between gap-3">
             <div className="grid min-w-0 gap-1">
               <p className="text-lg leading-snug font-semibold [overflow-wrap:anywhere]">{p.purpose}</p>
@@ -133,7 +133,7 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
             <p className="tabular shrink-0 text-xl font-bold whitespace-nowrap">{money(p.amount)}</p>
           </div>
 
-          <ApprovalNotice payment={p} />
+          <ApprovalNotice payment={p} actions={false} />
 
           <dl>
             <Row label={t('pay.date')}>
@@ -148,18 +148,27 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
             {p.mode === 'bank' && p.bankAccount && (
               <Row label={t('pay.bankAccount')}>
                 <span dir="ltr" className="tabular">
-                  {p.bankAccount}
+                  {can('viewBankDetails') ? p.bankAccount : '••••••••'}
                 </span>
               </Row>
             )}
             {p.mode === 'bank' && p.bankRef && (
               <Row label={t('pay.bankRef')}>
                 <span dir="ltr" className="tabular">
-                  {p.bankRef}
+                  {can('viewBankDetails') ? p.bankRef : '••••••••'}
                 </span>
               </Row>
             )}
-            <Row label={t('pay.paidBy')}>{t(`paidBy.${p.paidBy}` as Key)}</Row>
+            <Row label={t('pay.paidBy')}>{payerLabel(p.paidBy, members, t)}</Row>
+            {p.projectCashAmount !== undefined && p.projectCashAmount !== null && (
+              <Row label={t('cash.source')}>
+                {p.projectCashAmount <= 0
+                  ? t('cash.own')
+                  : p.projectCashAmount >= p.amount
+                    ? t('cash.project')
+                    : t('cash.splitDetail', { project: money(p.projectCashAmount), own: money(p.amount - p.projectCashAmount) })}
+              </Row>
+            )}
             {p.addedBy && <Row label={t('pay.addedBy')}>{p.addedBy}</Row>}
             {contract && <Row label={t('pay.contract')}>{contract}</Row>}
             {p.note && <Row label={t('pay.note')}>{p.note}</Row>}
@@ -171,7 +180,7 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
               {proofs.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {proofs.map((f) => (
-                    <Proof key={f.id} file={f} />
+                    <Proof key={f.id} file={f} onOpen={() => setGalleryAttachmentId(f.id)} />
                   ))}
                 </div>
               )}
@@ -191,8 +200,16 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
               )}
             </div>
           )}
-        </>
-      )}
-    </Dialog>
+            </>
+          )}
+        </DrawerBody>
+        </DrawerContent>
+      </Drawer>
+      <PaymentAttachmentsDialog
+        payment={galleryAttachmentId ? p : undefined}
+        initialAttachmentId={galleryAttachmentId}
+        onClose={() => setGalleryAttachmentId(undefined)}
+      />
+    </>
   )
 }

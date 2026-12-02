@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ElementType, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Banknote, ClipboardList, Clock, Loader2, Paperclip, ReceiptText, Store, Trash2, TriangleAlert, Wallet } from 'lucide-react'
+import { ArrowLeft, Banknote, ClipboardList, Clock, Loader2, Paperclip, ReceiptText, Store, Trash2, TriangleAlert, Wallet } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { Field, GroupField } from '@/components/common'
 import { useToast } from '@/components/Toast'
@@ -16,7 +16,7 @@ import { ApprovalNotice } from '@/components/ApprovalActions'
 import { db } from '@/db/db'
 import { binPayment, restorePayment, savePayment } from '@/db/actions'
 import { canChangePayment } from '@/lib/permissions'
-import { useAttachments, useContracts, usePayments, usePhases, useVendors } from '@/db/hooks'
+import { useAttachments, useContracts, usePayments, usePhases, useTransfers, useVendors } from '@/db/hooks'
 import {
   CATEGORIES,
   MATERIAL_UNITS,
@@ -27,7 +27,6 @@ import {
   type MiscType,
   type PayMode,
   type PayStatus,
-  type Role,
 } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { ContractBar } from '@/components/ContractParts'
@@ -48,6 +47,10 @@ import { budgetTone, isSpent, previewPhaseBudget, sum } from '@/lib/stats'
 import { cn } from '@/lib/utils'
 import { matchVendor } from '@/lib/vendorMatch'
 import { ensureAttachmentBlob } from '@/sync/engine'
+import { memberLabel, payerLabel } from '@/lib/members'
+import { memberCashPosition, projectCashUsed } from '@/lib/pettyCash'
+
+type FundingSource = 'project' | 'own' | 'split'
 
 /** A receipt that is already stored. One another phone uploaded is downloaded the first time it is shown. */
 function StoredReceipt({ attachment, label, onRemove }: { attachment: Attachment; label: string; onRemove: () => void }) {
@@ -130,16 +133,22 @@ export function AddPayment() {
   const { id } = useParams()
   const edit = Boolean(id)
   const [sp] = useSearchParams()
-  const { t, lang, project, settings, phaseName } = useApp()
+  const { t, lang, project, settings, phaseName, can, isOwner, userId, membersOf } = useApp()
   const nav = useNavigate()
   const toast = useToast()
   const vendors = useVendors(project?.id)
   const phases = usePhases(project?.id)
   const payments = usePayments(project?.id)
+  const transfers = useTransfers(project?.id)
   const contracts = useContracts(project?.id)
+  const members = membersOf(project?.id)
+  const selectableMembers = isOwner() ? members : members.filter((member) => member.userId === userId)
   const existing = useLiveQuery(() => (id ? db.payments.get(id) : undefined), [id])
   // An approved entry, or a paid one the investor made himself, is closed to a builder (the server holds the same rule).
-  const locked = Boolean(existing && !canChangePayment(settings.role, existing))
+  const locked = existing ? !canChangePayment(isOwner() ? 'investor' : settings.role, existing, can('editPayments')) : !can('addPayments')
+  const canManageVendors = can('manageVendors')
+  const canManageFiles = can('manageFiles')
+  const approvalRole = can('approvePayments')
   const existingFiles = useAttachments(id)
 
   const [misc, setMisc] = useState(sp.get('misc') === '1')
@@ -160,7 +169,9 @@ export function AddPayment() {
   const [miscType, setMiscType] = useState<MiscType>('meals')
   const [status, setStatus] = useState<PayStatus>('paid')
   const [mode, setMode] = useState<PayMode>('cash')
-  const [paidBy, setPaidBy] = useState<Role>(settings.role)
+  const [paidBy, setPaidBy] = useState(userId ?? settings.role)
+  const [fundingSource, setFundingSource] = useState<FundingSource>('own')
+  const [projectCashAmount, setProjectCashAmount] = useState('')
   // Fields the person chose themselves: a vendor's last payment never overrides these. Cleared for each new entry.
   const touched = useRef(new Set<'category' | 'paidBy'>())
   // What was filled in from the chosen vendor's last payment, to say so under the vendor.
@@ -172,7 +183,7 @@ export function AddPayment() {
   const [bankRef, setBankRef] = useState('')
   const [newFiles, setNewFiles] = useState<{ key: number; blob: Blob }[]>([])
   const [removed, setRemoved] = useState<string[]>([])
-  const [errors, setErrors] = useState<{ amount?: string; purpose?: string; date?: string; quantity?: string }>({})
+  const [errors, setErrors] = useState<{ amount?: string; purpose?: string; date?: string; quantity?: string; projectCash?: string }>({})
   const [dup, setDup] = useState(false)
   const [vendorOpen, setVendorOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -195,6 +206,9 @@ export function AddPayment() {
     setStatus(existing.status)
     setMode(existing.mode)
     setPaidBy(existing.paidBy)
+    const savedProjectCash = existing.projectCashAmount ?? 0
+    setFundingSource(savedProjectCash <= 0 ? 'own' : savedProjectCash >= existing.amount ? 'project' : 'split')
+    setProjectCashAmount(savedProjectCash > 0 && savedProjectCash < existing.amount ? groupDigits(String(savedProjectCash)) : '')
     setNote(existing.note ?? '')
     setBankName(existing.bankName ?? '')
     setBankAccount(existing.bankAccount ?? '')
@@ -290,7 +304,7 @@ export function AddPayment() {
       }
       if (!touched.current.has('paidBy') && d.paidBy !== paidBy) {
         setPaidBy(d.paidBy)
-        said.push(t('pay.paidByWho', { who: t(`paidBy.${d.paidBy}` as Key) }))
+        said.push(t('pay.paidByWho', { who: payerLabel(d.paidBy, members, t) }))
       }
       setFilled(said)
     }
@@ -307,19 +321,32 @@ export function AddPayment() {
   // What this payment does to the chosen contract: agreed, paid, left now, and left after saving.
   const contractObj = contracts.find((c) => c.id === contractId)
   const draftAmount = parseAmount(amount)
+  const payingMember = Boolean(project && paidBy && paidBy !== project.ownerId && paidBy !== 'investor' && paidBy !== 'builder')
+  const cashPosition = useMemo(() => memberCashPosition(paidBy, payments, transfers), [paidBy, payments, transfers])
+  const existingCashReservation = existing && existing.paidBy === paidBy && (isSpent(existing) || existing.approval === 'pending')
+    ? projectCashUsed(existing)
+    : 0
+  const availableProjectCash = cashPosition.availableCash + existingCashReservation
+  const selectedProjectCash = !payingMember || status === 'skipped'
+    ? 0
+    : fundingSource === 'project'
+      ? draftAmount
+      : fundingSource === 'split'
+        ? parseAmount(projectCashAmount)
+        : 0
   const preview = useMemo(
     () =>
       contractObj
-        ? previewPayment(contractObj, payments, { id, amount: draftAmount, status, waitsForApproval: needsApproval(settings.role, status) })
+        ? previewPayment(contractObj, payments, { id, amount: draftAmount, status, waitsForApproval: needsApproval(approvalRole, status) })
         : undefined,
-    [contractObj, payments, id, draftAmount, status, settings.role],
+    [contractObj, payments, id, draftAmount, status, approvalRole],
   )
 
   // What this payment does to the chosen phase's budget: spent so far, and how far it is after saving.
   const phaseObj = phases.find((p) => p.id === phaseId)
   const phaseBudget = useMemo(
-    () => (phaseObj ? previewPhaseBudget(phaseObj, payments, { id, amount: draftAmount, status, waitsForApproval: needsApproval(settings.role, status) }) : undefined),
-    [phaseObj, payments, id, draftAmount, status, settings.role],
+    () => (phaseObj ? previewPhaseBudget(phaseObj, payments, { id, amount: draftAmount, status, waitsForApproval: needsApproval(approvalRole, status) }) : undefined),
+    [phaseObj, payments, id, draftAmount, status, approvalRole],
   )
   // The line under the phase. With an estimate: how far it is, and what this payment does to it (red only for a clear overspend). Without
   // one, what has been paid so far, which is what matters when prices are only known afterwards. A finished phase says so.
@@ -404,6 +431,7 @@ export function AddPayment() {
     setFilled([])
     touched.current.clear()
     setBankRef('')
+    setProjectCashAmount('')
     if (!sp.get('contract') && !sp.get('vendor')) {
       setVendorId('')
       setContractId('')
@@ -425,10 +453,12 @@ export function AddPayment() {
     if (!purpose.trim()) errs.purpose = t('pay.errPurpose')
     if (!date) errs.date = t('pay.errDate')
     if (isMaterial && quantity.trim() && parseDecimal(quantity) <= 0) errs.quantity = t('mat.errQty')
+    if (selectedProjectCash > amt) errs.projectCash = t('cash.errOverPayment')
+    else if (selectedProjectCash > availableProjectCash) errs.projectCash = t('cash.errInsufficient', { amount: money(Math.max(0, availableProjectCash)) })
     setErrors(errs)
     if (Object.keys(errs).length) {
       // Move focus to the first field with a problem (WCAG 3.3.1).
-      const first = errs.amount ? 'amount' : errs.date ? 'date' : errs.purpose ? 'purpose' : 'quantity'
+      const first = errs.amount ? 'amount' : errs.date ? 'date' : errs.purpose ? 'purpose' : errs.quantity ? 'quantity' : 'project-cash-amount'
       document.getElementById(first)?.focus()
       return
     }
@@ -469,13 +499,15 @@ export function AddPayment() {
           status,
           mode,
           paidBy,
+          // New entries explicitly separate project cash held by a member from money they paid from their own pocket.
+          projectCashAmount: payingMember ? selectedProjectCash : existing?.projectCashAmount ? null : undefined,
           note: note.trim() || undefined,
           // Bank details are kept only for a bank transfer; null removes a value that was saved before.
           bankName: bankValue(bankName, existing?.bankName),
           bankAccount: bankValue(bankAccount, existing?.bankAccount),
           bankRef: bankValue(bankRef, existing?.bankRef),
           addedBy: existing?.addedBy ?? (settings.userName || settings.role),
-          ...approvalFields(settings.role, status, existing),
+          ...approvalFields(approvalRole, status, existing),
         },
         newFiles.map((f) => f.blob),
         removed,
@@ -499,7 +531,7 @@ export function AddPayment() {
   }
 
   const remove = async () => {
-    if (!id || locked) return
+    if (!id || locked || !can('deletePayments')) return
     await binPayment(id)
     toast.show({
       kind: 'info',
@@ -528,9 +560,16 @@ export function AddPayment() {
       noValidate
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight max-sm:text-xl sm:text-3xl">{edit ? t('pay.edit') : t('pay.add')}</h1>
-        {edit && (
-          <Button type="button" variant="destructive" size="sm" disabled={locked} onClick={() => void remove()}>
+        <div className="flex min-w-0 items-center gap-2">
+          {edit && (
+            <Button type="button" variant="ghost" size="icon" className="-ms-2 shrink-0" onClick={goBack} aria-label={t('common.back')}>
+              <ArrowLeft aria-hidden="true" className="rtl:rotate-180" />
+            </Button>
+          )}
+          <h1 className="text-2xl font-semibold tracking-tight max-sm:text-xl sm:text-3xl">{edit ? t('pay.edit') : t('pay.add')}</h1>
+        </div>
+        {edit && !locked && can('deletePayments') && (
+          <Button type="button" variant="destructive" size="sm" onClick={() => void remove()}>
             <Trash2 aria-hidden="true" />
             {t('pay.delete')}
           </Button>
@@ -711,7 +750,7 @@ export function AddPayment() {
                   {v.name}
                 </option>
               ))}
-              <option value="__new">{t('pay.newVendor')}</option>
+              {canManageVendors && <option value="__new">{t('pay.newVendor')}</option>}
             </Dropdown>
           </Field>
 
@@ -821,7 +860,7 @@ export function AddPayment() {
           )}
         </GroupField>
 
-        {needsApproval(settings.role, status) && (
+        {needsApproval(approvalRole, status) && (
           <p className="flex items-start gap-2 rounded-xl bg-info-soft px-3 py-2 text-sm font-medium text-info">
             <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             {t('pay.approvalHint')}
@@ -853,13 +892,53 @@ export function AddPayment() {
                 value={paidBy}
                 onValueChange={(v) => {
                   touched.current.add('paidBy')
-                  setPaidBy(v as Role)
+                  setPaidBy(v)
+                  setProjectCashAmount('')
+                  const next = memberCashPosition(v, payments, transfers)
+                  setFundingSource(v !== project?.ownerId && next.availableCash > 0 ? 'project' : 'own')
                 }}
-                tabs={(['investor', 'builder'] as Role[]).map((r) => ({ value: r, label: t(`paidBy.${r}` as Key) }))}
+                tabs={(selectableMembers.length ? selectableMembers : [{ userId: userId ?? settings.role, name: settings.userName || undefined }]).map((member) => ({ value: member.userId, label: memberLabel(member) }))}
               />
             )}
           </GroupField>
         </div>
+
+        {payingMember && status !== 'skipped' && (
+          <div className="grid gap-3 rounded-control border bg-muted/30 p-3 sm:p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h3 className="font-semibold">{t('cash.source')}</h3>
+                <p className="text-xs text-muted-foreground">{t('cash.available', { name: payerLabel(paidBy, members, t), amount: money(Math.max(0, availableProjectCash)) })}</p>
+              </div>
+              {cashPosition.pendingCashUse > 0 && <span className="text-xs text-muted-foreground">{t('cash.pending', { amount: money(cashPosition.pendingCashUse) })}</span>}
+            </div>
+            <ViewTabs
+              fill
+              size="default"
+              value={fundingSource}
+              onValueChange={(value) => {
+                setFundingSource(value as FundingSource)
+                if (value !== 'split') setProjectCashAmount('')
+              }}
+              tabs={([
+                { value: 'project', label: t('cash.project') },
+                { value: 'own', label: t('cash.own') },
+                { value: 'split', label: t('cash.split') },
+              ] as const)}
+            />
+            {fundingSource === 'split' && (
+              <Field label={t('cash.projectPart')} htmlFor="project-cash-amount" error={errors.projectCash}>
+                <Input id="project-cash-amount" className="tabular" inputMode="numeric" value={projectCashAmount} onChange={(e) => setProjectCashAmount(groupDigits(e.target.value))} autoComplete="off" />
+              </Field>
+            )}
+            {fundingSource !== 'own' && draftAmount > 0 && (
+              <p aria-live="polite" className={cn('text-sm font-semibold', selectedProjectCash > availableProjectCash ? 'text-danger' : 'text-foreground')}>
+                {t('cash.after', { amount: money(availableProjectCash - selectedProjectCash) })}
+              </p>
+            )}
+            {fundingSource !== 'split' && errors.projectCash && <p role="alert" className="text-sm font-semibold text-danger">{errors.projectCash}</p>}
+          </div>
+        )}
 
         {mode === 'bank' && (
           <div role="group" aria-labelledby="bank-title" className="grid items-start gap-4 rounded-xl border bg-muted/40 p-3 sm:grid-cols-2">
@@ -868,17 +947,17 @@ export function AddPayment() {
             </p>
             <BankSelect id="bank-name" label={t('pay.bankName')} value={bankName} onChange={setBankName} />
             <Field label={t('pay.bankAccount')} htmlFor="bank-account" hint={t('pay.bankAccountHint')}>
-              <Input placeholder={t('ph.bankAccount')} value={bankAccount} onChange={(e) => setBankAccount(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+              <Input placeholder={t('ph.bankAccount')} value={can('viewBankDetails') ? bankAccount : bankAccount ? '••••••••' : ''} disabled={!can('viewBankDetails')} onChange={(e) => setBankAccount(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
             </Field>
             <Field label={t('pay.bankRef')} htmlFor="bank-ref" className="sm:col-span-2">
-              <Input placeholder={t('ph.bankRef')} value={bankRef} onChange={(e) => setBankRef(e.target.value)} autoComplete="off" spellCheck={false} />
+              <Input placeholder={t('ph.bankRef')} value={can('viewBankDetails') ? bankRef : bankRef ? '••••••••' : ''} disabled={!can('viewBankDetails')} onChange={(e) => setBankRef(e.target.value)} autoComplete="off" spellCheck={false} />
             </Field>
           </div>
         )}
       </FormSection>
 
       <FormSection icon={Paperclip} title={t('pay.sec.proof')}>
-        <div className="grid gap-2">
+        {canManageFiles && <div className="grid gap-2">
           <span className="text-sm font-semibold">{t('pay.receipts')}</span>
           <FileDropzone accept={PAYMENT_ACCEPT} maxBytes={MAX_ATTACHMENT_BYTES} multiple icon={Paperclip} browseLabel={t('pay.addReceipt')} instruction={t('drop.media')} hint={t('pay.attachHint')} onFiles={addFiles}>
             {(visibleExisting.length > 0 || newFiles.length > 0) && (
@@ -919,14 +998,14 @@ export function AddPayment() {
               </div>
             )}
           </FileDropzone>
-        </div>
+        </div>}
 
         <Field label={`${t('pay.note')} (${t('common.optional')})`}>
           <Textarea placeholder={t('ph.note')} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </FormSection>
 
-      {dup && (
+      {dup && !locked && (
         <div role="alert" className="flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-sm font-semibold text-warning">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <div className="grid gap-2">
@@ -944,7 +1023,7 @@ export function AddPayment() {
         </div>
       )}
 
-      {!edit && (
+      {!edit && !locked && (
         <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(false, true)} className="w-full sm:hidden">
           {t('pay.saveAdd')}
         </Button>
@@ -954,18 +1033,20 @@ export function AddPayment() {
         <Button type="button" variant="outline" className="max-sm:grow max-sm:basis-[calc(50%-0.375rem)]" onClick={goBack}>
           {t('common.cancel')}
         </Button>
-        {!edit && (
+        {!edit && !locked && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(false, true)} className="max-sm:hidden">
             {t('pay.saveAdd')}
           </Button>
         )}
-        <Button type="submit" disabled={busy || locked} className="max-sm:grow max-sm:basis-[calc(50%-0.375rem)]">
-          {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-          {t('pay.save')}
-        </Button>
+        {!locked && (
+          <Button type="submit" disabled={busy} className="max-sm:grow max-sm:basis-[calc(50%-0.375rem)]">
+            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+            {t('pay.save')}
+          </Button>
+        )}
       </div>
 
-      <VendorDialog open={vendorOpen} onClose={() => setVendorOpen(false)} onSaved={(vid) => setVendorId(vid)} />
+      {canManageVendors && <VendorDialog open={vendorOpen} onClose={() => setVendorOpen(false)} onSaved={(vid) => setVendorId(vid)} />}
     </form>
         {/* Beside the form where there is room; hidden on a phone, where the page is one column and the form needs the space. */}
         <div className="hidden min-w-0 grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid @4xl:sticky @4xl:top-[var(--page-gap)]">
@@ -978,7 +1059,8 @@ export function AddPayment() {
               [t('pay.date'), date ? formatDate(date, lang) : ''],
               [t('pay.status'), t(`status.${status}` as Key)],
               [t('pay.mode'), t(`mode.${mode}` as Key)],
-              [t('pay.paidBy'), t(`paidBy.${paidBy}` as Key)],
+              [t('pay.paidBy'), payerLabel(paidBy, members, t)],
+              ...(payingMember ? [[t('cash.source'), t(`cash.${fundingSource}` as Key)] as [string, string]] : []),
               [t('pay.summary.files'), String(visibleExisting.length + newFiles.length)],
             ]}
           />

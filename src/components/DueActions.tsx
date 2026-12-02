@@ -11,7 +11,7 @@ import { formatDate, todayISO } from '@/lib/format'
 
 /** Pay, move or skip a planned payment (for example this week's foreman payment). */
 export function DueActions({ payment }: { payment: Payment }) {
-  const { t, lang, settings } = useApp()
+  const { t, lang, can } = useApp()
   const toast = useToast()
   const [moving, setMoving] = useState(false)
   const [skipping, setSkipping] = useState(false)
@@ -19,6 +19,7 @@ export function DueActions({ payment }: { payment: Payment }) {
   const [reason, setReason] = useState('')
   const [dateError, setDateError] = useState('')
 
+  if (!can('editPayments')) return null
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -26,7 +27,7 @@ export function DueActions({ payment }: { payment: Payment }) {
           variant="secondary"
           size="sm"
           onClick={() => {
-            void markPaid(payment.id, settings.role)
+            void markPaid(payment.id, can('approvePayments'))
             toast.show({ kind: 'success', message: t('pay.updated') })
           }}
         >

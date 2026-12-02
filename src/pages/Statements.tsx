@@ -20,6 +20,7 @@ import { nextSort, sortRows, type SortState } from '@/lib/sort'
 import { csvEscape, download, formatDate, money, todayISO } from '@/lib/format'
 import { buildStatement, type StatementScope } from '@/lib/statements'
 import { isAwaitingApproval, isPlanned } from '@/lib/stats'
+import { payerLabel } from '@/lib/members'
 
 function initialScope(sp: URLSearchParams): StatementScope {
   if (sp.get('vendor')) return 'vendor'
@@ -31,7 +32,8 @@ function initialScope(sp: URLSearchParams): StatementScope {
 type StmtCol = 'date' | 'purpose' | 'payee' | 'phase' | 'mode' | 'paidBy' | 'status' | 'amount'
 
 export function Statements() {
-  const { t, lang, project, settings, phaseName } = useApp()
+  const { t, lang, project, settings, phaseName, can, membersOf } = useApp()
+  const members = membersOf(project?.id)
   const toast = useToast()
   const [sp] = useSearchParams()
   const payments = usePayments(project?.id)
@@ -93,7 +95,7 @@ export function Statements() {
             case 'mode':
               return t(`mode.${p.mode}` as Key)
             case 'paidBy':
-              return t(`paidBy.${p.paidBy}` as Key)
+              return payerLabel(p.paidBy, members, t)
             case 'status':
               return stateLabel(p)
             case 'amount':
@@ -122,9 +124,9 @@ export function Statements() {
         p.paidBy,
         isAwaitingApproval(p) ? 'awaiting approval' : p.status,
         p.amount,
-        p.mode === 'bank' ? (p.bankName ?? '') : '',
-        p.mode === 'bank' ? (p.bankAccount ?? '') : '',
-        p.mode === 'bank' ? (p.bankRef ?? '') : '',
+        p.mode === 'bank' && can('viewBankDetails') ? (p.bankName ?? '') : '',
+        p.mode === 'bank' && can('viewBankDetails') ? (p.bankAccount ?? '') : '',
+        p.mode === 'bank' && can('viewBankDetails') ? (p.bankRef ?? '') : '',
       ]
         .map(csvEscape)
         .join(','),
@@ -253,9 +255,9 @@ export function Statements() {
       ) : (
         <article
           aria-label={`${project.name} — ${title}`}
-          className="grid gap-6 rounded-2xl border bg-card p-3.5 max-sm:gap-4 sm:p-8 print:gap-4 print:rounded-none print:border-0 print:p-0 print:shadow-none"
+          className="statement-print grid gap-6 rounded-2xl border bg-card p-3.5 max-sm:gap-4 sm:p-8 print:block print:rounded-none print:border-0 print:p-0 print:shadow-none"
         >
-          <header className="grid gap-1 border-b pb-4 max-sm:pb-3">
+          <header className="statement-print__header grid gap-1 border-b pb-4 max-sm:pb-3">
             <p className="text-sm font-semibold tracking-wide text-muted-foreground uppercase max-sm:text-xs">{t('stmt.heading')}</p>
             <h2 className="text-2xl font-semibold text-balance max-sm:text-xl">{title}</h2>
             <p className="font-semibold max-sm:text-[0.9375rem]">{project.name}</p>
@@ -303,7 +305,17 @@ export function Statements() {
                 ))}
               </ul>
 
-              <table className="hidden w-full border-collapse text-sm md:table print:table">
+              <table className="statement-print__table hidden w-full border-collapse text-sm md:table print:table">
+                <colgroup>
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                  <col />
+                </colgroup>
                 <thead>
                   <tr className="border-b-2 text-start">
                     {(['date', 'purpose', 'payee', 'phase', 'mode', 'paidBy', 'status'] as const).map((c) => (
@@ -330,7 +342,7 @@ export function Statements() {
                       <td className="px-2 py-2">{who(p)}</td>
                       <td className="px-2 py-2">{(p.phaseId && phaseLabel.get(p.phaseId)) || '—'}</td>
                       <td className="px-2 py-2">{t(`mode.${p.mode}` as Key)}</td>
-                      <td className="px-2 py-2">{t(`paidBy.${p.paidBy}` as Key)}</td>
+                      <td className="px-2 py-2">{payerLabel(p.paidBy, members, t)}</td>
                       <td className="px-2 py-2">{stateLabel(p)}</td>
                       <td className="tabular px-2 py-2 text-end font-semibold whitespace-nowrap">{money(p.amount)}</td>
                     </tr>
@@ -338,7 +350,7 @@ export function Statements() {
                 </tbody>
               </table>
 
-              <dl className="grid gap-2 border-t-2 pt-3 break-inside-avoid">
+              <dl className="statement-print__total grid gap-2 border-t-2 pt-3 break-inside-avoid">
                 <div className="flex items-baseline justify-between gap-4 text-lg font-extrabold max-sm:text-base">
                   <dt>{t('stmt.total')}</dt>
                   <dd className="tabular">{money(result.total)}</dd>
@@ -357,7 +369,7 @@ export function Statements() {
                 )}
               </dl>
 
-              <div className="grid gap-4 max-sm:gap-3 sm:grid-cols-2 break-inside-avoid">
+              <div className="statement-print__breakdown grid gap-4 max-sm:gap-3 sm:grid-cols-2">
                 <section aria-label={t('stmt.byMode')} className="grid content-start gap-1">
                   <h3 className="font-semibold max-sm:text-[0.9375rem]">{t('stmt.byMode')}</h3>
                   <p className="flex justify-between text-sm max-sm:text-[0.8125rem]"><span>{t('mode.cash')}</span><span className="tabular">{money(result.byMode.cash)}</span></p>
@@ -365,11 +377,12 @@ export function Statements() {
                 </section>
                 <section aria-label={t('stmt.byPaidBy')} className="grid content-start gap-1">
                   <h3 className="font-semibold max-sm:text-[0.9375rem]">{t('stmt.byPaidBy')}</h3>
-                  <p className="flex justify-between text-sm max-sm:text-[0.8125rem]"><span>{t('paidBy.investor')}</span><span className="tabular">{money(result.byPaidBy.investor)}</span></p>
-                  <p className="flex justify-between text-sm max-sm:text-[0.8125rem]"><span>{t('paidBy.builder')}</span><span className="tabular">{money(result.byPaidBy.builder)}</span></p>
+                  {result.byPaidBy.map((row) => (
+                    <p key={row.payer} className="flex justify-between text-sm max-sm:text-[0.8125rem]"><span>{payerLabel(row.payer, members, t)}</span><span className="tabular">{money(row.amount)}</span></p>
+                  ))}
                 </section>
                 {scope !== 'phase' && result.byPhase.length > 1 && (
-                  <section aria-label={t('stmt.byPhase')} className="grid content-start gap-1 sm:col-span-2">
+                  <section aria-label={t('stmt.byPhase')} className="statement-print__phases grid content-start gap-1 sm:col-span-2">
                     <h3 className="font-semibold max-sm:text-[0.9375rem]">{t('stmt.byPhase')}</h3>
                     {result.byPhase.map((b) => (
                       <p key={b.phaseId || 'none'} className="flex justify-between text-sm max-sm:text-[0.8125rem]">
@@ -394,7 +407,7 @@ export function Statements() {
             </div>
           )}
 
-          <footer className="text-xs text-muted-foreground">{t('stmt.footer')}</footer>
+          <footer className="statement-print__footer text-xs text-muted-foreground">{t('stmt.footer')}</footer>
         </article>
       )}
     </>

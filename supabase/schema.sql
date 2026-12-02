@@ -38,6 +38,8 @@ create table if not exists public.project_members (
   created_at timestamptz not null default now(),
   primary key (project_id, user_id)
 );
+update public.project_members m set display_name = u.raw_user_meta_data ->> 'name'
+from auth.users u where u.id = m.user_id and m.display_name is null and u.raw_user_meta_data ->> 'name' is not null;
 
 create table if not exists public.project_invites (
   id uuid primary key default gen_random_uuid(),
@@ -56,11 +58,38 @@ create unique index if not exists project_invites_unique
 alter table public.project_invites alter column email drop not null;
 alter table public.project_invites add column if not exists code text;
 alter table public.project_invites add column if not exists expires_at timestamptz;
+alter table public.project_invites add column if not exists accepted_by uuid references auth.users (id) on delete set null;
 update public.project_invites set code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)) where code is null;
 alter table public.project_invites alter column code set default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12));
 alter table public.project_invites alter column expires_at set default (now() + interval '7 days');
 alter table public.project_invites alter column invited_by set default auth.uid();
 create unique index if not exists project_invites_code on public.project_invites (code);
+
+-- Project-specific permissions for the two member roles. The project creator owns these settings and
+-- always bypasses them. Missing rows use the defaults in default_role_permission(), preserving the
+-- behaviour of projects created before this table existed.
+create table if not exists public.role_permissions (
+  project_id uuid not null references public.projects (id) on delete cascade,
+  role text not null check (role in ('investor', 'builder')),
+  permission text not null,
+  enabled boolean not null,
+  updated_at timestamptz not null default now(),
+  primary key (project_id, role, permission)
+);
+
+-- Permissions belong to an individual project member. The role table above stays temporarily so old deployments can be
+-- migrated without losing their configured access; application authorization reads this table only.
+create table if not exists public.member_permissions (
+  project_id uuid not null,
+  user_id uuid not null,
+  permission text not null,
+  enabled boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (project_id, user_id, permission),
+  foreign key (project_id, user_id) references public.project_members (project_id, user_id) on delete cascade
+);
+alter table public.project_invites add column if not exists permissions jsonb not null default '{"viewPhases":false,"viewVendors":false,"viewContracts":false,"viewLedger":false,"viewPlans":false,"viewForecast":false,"viewSettlement":false,"viewReports":false,"viewCompare":false,"viewStatements":false,"viewFiles":false,"addPayments":true,"editPayments":true,"deletePayments":true,"approvePayments":false,"viewBankDetails":false,"manageVendors":true,"editProject":false,"deleteProject":false,"editPhases":false,"completePhases":true,"editContracts":false,"editTransfers":false,"editFee":false,"managePlans":true,"manageFiles":true,"managePeople":false}'::jsonb;
+alter table public.project_invites alter column permissions set default '{"viewPhases":false,"viewVendors":false,"viewContracts":false,"viewLedger":false,"viewPlans":false,"viewForecast":false,"viewSettlement":false,"viewReports":false,"viewCompare":false,"viewStatements":false,"viewFiles":false,"addPayments":true,"editPayments":true,"deletePayments":true,"approvePayments":false,"viewBankDetails":false,"manageVendors":true,"editProject":false,"deleteProject":false,"editPhases":false,"completePhases":true,"editContracts":false,"editTransfers":false,"editFee":false,"managePlans":true,"manageFiles":true,"managePeople":false}'::jsonb;
 
 -- Soft references (no foreign keys) so rows can arrive in any order during a sync.
 create table if not exists public.phases (
@@ -131,6 +160,8 @@ alter table public.payments add column if not exists approval text check (approv
 alter table public.payments add column if not exists approved_by text;
 alter table public.payments add column if not exists approved_at bigint;
 alter table public.payments add column if not exists reject_reason text;
+-- How much of a payment came from project cash held by the paying member. Null keeps legacy rows unchanged.
+alter table public.payments add column if not exists project_cash_amount bigint check (project_cash_amount >= 0 and project_cash_amount <= amount);
 
 -- What the plot cost, kept apart from the construction budget (added after the first release).
 alter table public.projects add column if not exists plot_cost bigint;
@@ -168,6 +199,50 @@ create table if not exists public.payment_plans (
   server_updated_at timestamptz not null default now()
 );
 
+-- New clients store the paying member's user id. Convert unambiguous legacy role values so existing payments and
+-- recurring plans show the same real member names as new entries. An old "investor" always means the project owner.
+-- An old "builder" is converted only when there is exactly one non-owner member; with several people, keeping the
+-- legacy value is safer than attributing somebody else's payment to the wrong person.
+update public.payments p
+set paid_by = pr.owner_id::text,
+    updated_at = greatest(p.updated_at, (extract(epoch from now()) * 1000)::bigint)
+from public.projects pr
+where p.project_id = pr.id and lower(p.paid_by) = 'investor';
+
+update public.payment_plans pp
+set paid_by = pr.owner_id::text,
+    updated_at = greatest(pp.updated_at, (extract(epoch from now()) * 1000)::bigint)
+from public.projects pr
+where pp.project_id = pr.id and lower(pp.paid_by) = 'investor';
+
+with sole_non_owner as (
+  select pm.project_id, min(pm.user_id::text) as user_id
+  from public.project_members pm
+  join public.projects pr on pr.id = pm.project_id
+  where pm.user_id <> pr.owner_id
+  group by pm.project_id
+  having count(*) = 1
+)
+update public.payments p
+set paid_by = s.user_id,
+    updated_at = greatest(p.updated_at, (extract(epoch from now()) * 1000)::bigint)
+from sole_non_owner s
+where p.project_id = s.project_id and lower(p.paid_by) = 'builder';
+
+with sole_non_owner as (
+  select pm.project_id, min(pm.user_id::text) as user_id
+  from public.project_members pm
+  join public.projects pr on pr.id = pm.project_id
+  where pm.user_id <> pr.owner_id
+  group by pm.project_id
+  having count(*) = 1
+)
+update public.payment_plans pp
+set paid_by = s.user_id,
+    updated_at = greatest(pp.updated_at, (extract(epoch from now()) * 1000)::bigint)
+from sole_non_owner s
+where pp.project_id = s.project_id and lower(pp.paid_by) = 'builder';
+
 create table if not exists public.transfers (
   id uuid primary key,
   project_id uuid not null references public.projects (id) on delete cascade,
@@ -180,6 +255,9 @@ create table if not exists public.transfers (
   deleted_at bigint,
   server_updated_at timestamptz not null default now()
 );
+
+-- New transfers name the member holding/returning the project cash. Existing aggregate rows remain null and untouched.
+alter table public.transfers add column if not exists member_id uuid;
 
 create table if not exists public.materials (
   id uuid primary key,
@@ -315,6 +393,78 @@ as $$
   select m.role from public.project_members m where m.project_id = pid and m.user_id = auth.uid();
 $$;
 
+create or replace function public.is_project_owner(pid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.projects p where p.id = pid and p.owner_id = auth.uid());
+$$;
+
+create or replace function public.default_role_permission(member_role text, permission_key text)
+returns boolean
+language sql
+immutable
+as $$
+  select case
+    when member_role = 'investor' then true
+    when member_role = 'builder' then permission_key in
+      ('addPayments', 'editPayments', 'deletePayments', 'manageVendors', 'completePhases', 'managePlans', 'manageFiles')
+    else false
+  end;
+$$;
+
+-- One-time compatibility migration: every existing non-owner keeps exactly the access their old project role provided.
+insert into public.member_permissions (project_id, user_id, permission, enabled)
+select m.project_id, m.user_id, p.permission,
+       coalesce(rp.enabled, public.default_role_permission(m.role, p.permission))
+from public.project_members m
+cross join (values
+  ('addPayments'), ('editPayments'), ('deletePayments'), ('approvePayments'), ('viewBankDetails'),
+  ('manageVendors'), ('editProject'), ('deleteProject'), ('editPhases'), ('completePhases'),
+  ('editContracts'), ('editTransfers'), ('editFee'), ('managePlans'), ('manageFiles'), ('managePeople')
+) as p(permission)
+left join public.role_permissions rp
+  on rp.project_id = m.project_id and rp.role = m.role and rp.permission = p.permission
+on conflict (project_id, user_id, permission) do nothing;
+
+-- Pending links created before user permissions existed retain the access their selected legacy role represented.
+update public.project_invites i
+set permissions = q.permissions
+from (
+  select i2.id, jsonb_object_agg(p.permission, coalesce(rp.enabled, public.default_role_permission(i2.role, p.permission))) as permissions
+  from public.project_invites i2
+  cross join (values
+    ('addPayments'), ('editPayments'), ('deletePayments'), ('approvePayments'), ('viewBankDetails'),
+    ('manageVendors'), ('editProject'), ('deleteProject'), ('editPhases'), ('completePhases'),
+    ('editContracts'), ('editTransfers'), ('editFee'), ('managePlans'), ('manageFiles'), ('managePeople')
+  ) as p(permission)
+  left join public.role_permissions rp
+    on rp.project_id = i2.project_id and rp.role = i2.role and rp.permission = p.permission
+  where i2.accepted_at is null and i2.permissions = '{}'::jsonb
+  group by i2.id
+) q
+where i.id = q.id;
+
+create or replace function public.has_permission(pid uuid, permission_key text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when public.is_project_owner(pid) then true
+    else coalesce(
+      (select mp.enabled from public.member_permissions mp
+       where mp.project_id = pid and mp.user_id = auth.uid() and mp.permission = permission_key),
+      false
+    )
+  end;
+$$;
+
 -- What a builder may write. The investor, the dashboard and the service key are not limited here.
 -- A write the builder may not make is ignored (the trigger returns null), never an error: the app sends rows in batches,
 -- and one refused row must not fail the others. The app notices the missing row in the answer and brings the real one down.
@@ -343,21 +493,55 @@ begin
   end if;
   -- A brand new project has no member yet; its creator is checked by the insert policy.
   if tg_table_name = 'projects' and o is null then return new; end if;
-  if public.role_of(pid) is distinct from 'builder' then return new; end if;
+  -- Let RLS reject a stranger. Returning null here would incorrectly turn an attack into a successful no-op.
+  if not public.is_member(pid) then return new; end if;
+  if public.is_project_owner(pid) then return new; end if;
 
-  if tg_table_name in ('projects', 'contracts', 'transfers') then
-    return null;
+  if tg_table_name = 'projects' then
+    if o is not null and (o ->> 'deleted_at') is distinct from (n ->> 'deleted_at') then
+      if public.has_permission(pid, 'deleteProject') then return new; else return null; end if;
+    elsif o is not null and
+      (o -> 'fee_basis' is distinct from n -> 'fee_basis' or o -> 'fee_amount' is distinct from n -> 'fee_amount' or
+       o -> 'fee_percent' is distinct from n -> 'fee_percent' or o -> 'retainer_amount' is distinct from n -> 'retainer_amount' or
+       o -> 'retainer_start' is distinct from n -> 'retainer_start' or o -> 'retainer_end' is distinct from n -> 'retainer_end') then
+      if public.has_permission(pid, 'editFee') then return new; else return null; end if;
+    elsif public.has_permission(pid, 'editProject') then return new; else return null; end if;
   elsif tg_table_name = 'phases' then
-    if o is null then return null; end if;
-    if (o - 'done' - 'updated_at' - 'server_updated_at') is distinct from (n - 'done' - 'updated_at' - 'server_updated_at') then return null; end if;
-    return new;
+    if o is not null and (o - 'done' - 'updated_at' - 'server_updated_at') is not distinct from (n - 'done' - 'updated_at' - 'server_updated_at') then
+      if public.has_permission(pid, 'completePhases') then return new; else return null; end if;
+    end if;
+    if public.has_permission(pid, 'editPhases') then return new; else return null; end if;
+  elsif tg_table_name = 'vendors' then
+    if public.has_permission(pid, 'manageVendors') then return new; else return null; end if;
+  elsif tg_table_name = 'contracts' then
+    if public.has_permission(pid, 'editContracts') then return new; else return null; end if;
+  elsif tg_table_name = 'transfers' then
+    if public.has_permission(pid, 'editTransfers') then return new; else return null; end if;
+  elsif tg_table_name = 'payment_plans' then
+    if public.has_permission(pid, 'managePlans') then return new; else return null; end if;
+  elsif tg_table_name in ('attachments', 'project_files') then
+    if public.has_permission(pid, 'manageFiles') then return new; else return null; end if;
   elsif tg_table_name = 'payments' then
-    if o is not null and (o ->> 'status') in ('paid', 'advance') and coalesce(o ->> 'approval', '') not in ('pending', 'rejected') then
+    -- A non-owner may only spend or reserve project cash under their own identity.
+    if not public.has_permission(pid, 'approvePayments') then
+      new.paid_by := auth.uid()::text;
+    end if;
+    if not public.has_permission(pid, 'approvePayments') and o is not null and (o ->> 'status') in ('paid', 'advance') and
+       coalesce(o ->> 'approval', '') not in ('pending', 'rejected') and not public.has_permission(pid, 'approvePayments') then
       return null;
     end if;
-    if (n ->> 'status') in ('paid', 'advance') then
+    if o is null then
+      if not public.has_permission(pid, 'addPayments') then return null; end if;
+    elsif (o ->> 'deleted_at') is distinct from (n ->> 'deleted_at') then
+      if not public.has_permission(pid, 'deletePayments') then return null; end if;
+    elsif (n ->> 'approval') in ('approved', 'rejected') and (o ->> 'approval') is distinct from (n ->> 'approval') then
+      if not public.has_permission(pid, 'approvePayments') then return null; end if;
+    elsif not public.has_permission(pid, 'editPayments') then
+      return null;
+    end if;
+    if (n ->> 'status') in ('paid', 'advance') and not public.has_permission(pid, 'approvePayments') then
       new.approval := 'pending'; new.approved_by := null; new.approved_at := null; new.reject_reason := null;
-    else
+    elsif not public.has_permission(pid, 'approvePayments') and o is not null then
       new.approval := o ->> 'approval'; new.approved_by := o ->> 'approved_by';
       new.approved_at := (o ->> 'approved_at')::bigint; new.reject_reason := o ->> 'reject_reason';
     end if;
@@ -379,8 +563,8 @@ begin
   if new.project_id <> old.project_id or new.user_id <> old.user_id then
     raise exception 'a member cannot be moved' using errcode = '42501';
   end if;
-  if new.role <> old.role and (old.user_id = auth.uid() or public.role_of(old.project_id) is distinct from 'investor') then
-    raise exception 'only the investor can change another person''s role' using errcode = '42501';
+  if new.role <> old.role and (old.user_id = auth.uid() or not public.has_permission(old.project_id, 'managePeople')) then
+    raise exception 'you do not have permission to change this role' using errcode = '42501';
   end if;
   return new;
 end;
@@ -415,7 +599,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'payments', 'contracts', 'transfers'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'project_files', 'contracts'] loop
     execute format('drop trigger if exists %I_guard on public.%I', t, t);
     execute format(
       'create trigger %I_guard before insert or update on public.%I for each row execute function public.role_guard()',
@@ -436,8 +620,9 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.project_members (project_id, user_id, role, email)
-  values (new.id, new.owner_id, 'investor', auth.jwt() ->> 'email')
+  insert into public.project_members (project_id, user_id, role, email, display_name)
+  values (new.id, new.owner_id, 'investor', auth.jwt() ->> 'email',
+    (select u.raw_user_meta_data ->> 'name' from auth.users u where u.id = new.owner_id))
   on conflict do nothing;
   return new;
 end;
@@ -467,10 +652,14 @@ begin
     where accepted_at is null and email is not null and lower(email) = lower(auth.jwt() ->> 'email')
       and (expires_at is null or expires_at > now())
   loop
-    insert into public.project_members (project_id, user_id, role, email)
-    values (r.project_id, auth.uid(), r.role, auth.jwt() ->> 'email')
+    insert into public.project_members (project_id, user_id, role, email, display_name)
+    values (r.project_id, auth.uid(), 'builder', auth.jwt() ->> 'email',
+      (select u.raw_user_meta_data ->> 'name' from auth.users u where u.id = auth.uid()))
     on conflict do nothing;
-    update public.project_invites set accepted_at = now() where id = r.id;
+    insert into public.member_permissions (project_id, user_id, permission, enabled)
+    select r.project_id, auth.uid(), p.key, p.value::boolean from jsonb_each_text(coalesce(r.permissions, '{}'::jsonb)) p
+    on conflict (project_id, user_id, permission) do update set enabled = excluded.enabled, updated_at = now();
+    update public.project_invites set accepted_at = now(), accepted_by = auth.uid() where id = r.id;
     claimed := claimed + 1;
   end loop;
   return claimed;
@@ -493,20 +682,139 @@ begin
   end if;
   select * into inv from public.project_invites
   where upper(code) = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'))
-    and accepted_at is null and (expires_at is null or expires_at > now())
+    and (
+      (accepted_at is null and (expires_at is null or expires_at > now()))
+      or accepted_by = auth.uid()
+    )
   for update;
   if not found then
     raise exception 'invalid_code' using errcode = 'P0001';
   end if;
-  insert into public.project_members (project_id, user_id, role, email)
-  values (inv.project_id, auth.uid(), inv.role, auth.jwt() ->> 'email')
+  insert into public.project_members (project_id, user_id, role, email, display_name)
+  values (inv.project_id, auth.uid(), 'builder', auth.jwt() ->> 'email',
+    (select u.raw_user_meta_data ->> 'name' from auth.users u where u.id = auth.uid()))
   on conflict do nothing;
-  update public.project_invites set accepted_at = now() where id = inv.id;
+  insert into public.member_permissions (project_id, user_id, permission, enabled)
+  select inv.project_id, auth.uid(), p.key, p.value::boolean from jsonb_each_text(coalesce(inv.permissions, '{}'::jsonb)) p
+  on conflict (project_id, user_id, permission) do update set enabled = excluded.enabled, updated_at = now();
+  update public.project_invites set accepted_at = coalesce(accepted_at, now()), accepted_by = auth.uid() where id = inv.id;
   return inv.project_id;
 end;
 $$;
+
+-- Lets the public account-creation screen check a link before asking Auth to create the user. This only reveals whether
+-- the caller's high-entropy, one-time code is currently usable; project and member details remain private.
+create or replace function public.signup_invite_is_valid(p_code text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.project_invites
+    where upper(code) = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'))
+      and accepted_at is null
+      and (expires_at is null or expires_at > now())
+  );
+$$;
+
+-- Lets an authenticated recipient distinguish an invitation for a project they already belong to. It exposes no project
+-- identifier unless the caller is already a member, and it never accepts or consumes the invitation.
+create or replace function public.invite_status(p_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  inv record;
+begin
+  if auth.uid() is null then return jsonb_build_object('status', 'invalid'); end if;
+  select project_id, accepted_at, expires_at into inv
+  from public.project_invites
+  where upper(code) = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'))
+  limit 1;
+  if not found then return jsonb_build_object('status', 'invalid'); end if;
+  if exists (
+    select 1 from public.project_members
+    where project_id = inv.project_id and user_id = auth.uid()
+  ) then
+    return jsonb_build_object('status', 'already_member', 'project_id', inv.project_id);
+  end if;
+  if inv.accepted_at is null and (inv.expires_at is null or inv.expires_at > now()) then
+    return jsonb_build_object('status', 'available');
+  end if;
+  return jsonb_build_object('status', 'invalid');
+end;
+$$;
+
+-- A shared signup link sends its one-time code in Auth metadata. Claim it in the same transaction that creates the account,
+-- so the first authenticated sync already sees the project and the invited role; no manual Join screen is needed. If that
+-- code is invalid, expired or already used, raising here rolls back the auth.users insert too: no orphan account is created.
+-- Every new account also needs the display name used to identify who made payments and other project entries. This is a
+-- BEFORE INSERT guard, so existing accounts are untouched and a client cannot bypass the required field.
+create or replace function public.require_signup_name()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(btrim(new.raw_user_meta_data ->> 'name'), '') = '' then
+    raise exception 'name_required' using errcode = 'P0001';
+  end if;
+  new.raw_user_meta_data := jsonb_set(coalesce(new.raw_user_meta_data, '{}'::jsonb), '{name}', to_jsonb(btrim(new.raw_user_meta_data ->> 'name')));
+  return new;
+end;
+$$;
+
+drop trigger if exists auth_user_require_signup_name on auth.users;
+create trigger auth_user_require_signup_name before insert on auth.users
+for each row execute function public.require_signup_name();
+
+create or replace function public.accept_signup_invite()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  inv record;
+  signup_code text;
+begin
+  signup_code := new.raw_user_meta_data ->> 'invite_code';
+  if signup_code is null or signup_code = '' then return new; end if;
+
+  select * into inv from public.project_invites
+  where upper(code) = upper(regexp_replace(signup_code, '[^A-Za-z0-9]', '', 'g'))
+    and accepted_at is null and (expires_at is null or expires_at > now())
+  for update;
+  if not found then
+    raise exception 'invite_invalid_or_expired' using errcode = 'P0001';
+  end if;
+
+  insert into public.project_members (project_id, user_id, role, email, display_name)
+  values (inv.project_id, new.id, 'builder', new.email, new.raw_user_meta_data ->> 'name')
+  on conflict do nothing;
+  insert into public.member_permissions (project_id, user_id, permission, enabled)
+  select inv.project_id, new.id, p.key, p.value::boolean from jsonb_each_text(coalesce(inv.permissions, '{}'::jsonb)) p
+  on conflict (project_id, user_id, permission) do update set enabled = excluded.enabled, updated_at = now();
+  update public.project_invites set accepted_at = now(), accepted_by = new.id where id = inv.id;
+  return new;
+end;
+$$;
+
+drop trigger if exists auth_user_accept_project_invite on auth.users;
+create trigger auth_user_accept_project_invite after insert on auth.users
+for each row execute function public.accept_signup_invite();
 grant execute on function public.claim_invites() to authenticated;
 grant execute on function public.join_project(text) to authenticated;
+revoke all on function public.signup_invite_is_valid(text) from public;
+grant execute on function public.signup_invite_is_valid(text) to anon, authenticated;
+revoke all on function public.invite_status(text) from public;
+grant execute on function public.invite_status(text) to authenticated;
 grant execute on function public.role_of(uuid) to authenticated;
 grant execute on function public.is_member(uuid) to authenticated;
 
@@ -523,6 +831,22 @@ alter table public.transfers enable row level security;
 alter table public.materials enable row level security;
 alter table public.project_files enable row level security;
 alter table public.contracts enable row level security;
+alter table public.role_permissions enable row level security;
+alter table public.member_permissions enable row level security;
+
+drop policy if exists member_permissions_select on public.member_permissions;
+drop policy if exists member_permissions_owner on public.member_permissions;
+create policy member_permissions_select on public.member_permissions for select to authenticated
+  using (user_id = auth.uid() or public.is_project_owner(project_id));
+create policy member_permissions_owner on public.member_permissions for all to authenticated
+  using (public.is_project_owner(project_id)) with check (public.is_project_owner(project_id));
+
+drop policy if exists role_permissions_select on public.role_permissions;
+drop policy if exists role_permissions_owner on public.role_permissions;
+create policy role_permissions_select on public.role_permissions for select to authenticated
+  using (public.is_member(project_id));
+create policy role_permissions_owner on public.role_permissions for all to authenticated
+  using (public.is_project_owner(project_id)) with check (public.is_project_owner(project_id));
 
 drop policy if exists projects_select on public.projects;
 drop policy if exists projects_insert on public.projects;
@@ -542,21 +866,21 @@ create policy members_select on public.project_members for select to authenticat
   using (public.is_member(project_id));
 -- A role changes only through member_guard: nobody changes their own, only an investor changes another person's.
 create policy members_update on public.project_members for update to authenticated
-  using (user_id = auth.uid() or public.role_of(project_id) = 'investor')
-  with check (user_id = auth.uid() or public.role_of(project_id) = 'investor');
+  using (user_id = auth.uid() or public.has_permission(project_id, 'managePeople'))
+  with check (user_id = auth.uid() or public.has_permission(project_id, 'managePeople'));
 -- An investor removes another person; a builder may leave a project himself. There is no insert policy: members are made by the
 -- project's creator trigger and by join_project.
 create policy members_delete on public.project_members for delete to authenticated
-  using ((public.role_of(project_id) = 'investor' and user_id <> auth.uid()) or (user_id = auth.uid() and role = 'builder'));
+  using ((public.has_permission(project_id, 'managePeople') and user_id <> auth.uid()) or (user_id = auth.uid() and not public.is_project_owner(project_id)));
 
 -- Only an investor sees, makes and withdraws invitations (a code is a key to the project).
 drop policy if exists invites_all on public.project_invites;
 drop policy if exists invites_select on public.project_invites;
 drop policy if exists invites_insert on public.project_invites;
 drop policy if exists invites_delete on public.project_invites;
-create policy invites_select on public.project_invites for select to authenticated using (public.role_of(project_id) = 'investor');
-create policy invites_insert on public.project_invites for insert to authenticated with check (public.role_of(project_id) = 'investor');
-create policy invites_delete on public.project_invites for delete to authenticated using (public.role_of(project_id) = 'investor');
+create policy invites_select on public.project_invites for select to authenticated using (public.has_permission(project_id, 'managePeople'));
+create policy invites_insert on public.project_invites for insert to authenticated with check (public.has_permission(project_id, 'managePeople'));
+create policy invites_delete on public.project_invites for delete to authenticated using (public.has_permission(project_id, 'managePeople'));
 
 do $$
 declare t text;
@@ -572,7 +896,8 @@ begin
     execute format('create policy %I_select on public.%I for select to authenticated using (public.is_member(project_id))', t, t);
     execute format('create policy %I_insert on public.%I for insert to authenticated with check (public.is_member(project_id))', t, t);
     execute format('create policy %I_update on public.%I for update to authenticated using (public.is_member(project_id)) with check (public.is_member(project_id))', t, t);
-    execute format('create policy %I_delete on public.%I for delete to authenticated using (public.role_of(project_id) = ''investor'')', t, t);
+    -- Ordinary removal is a guarded soft delete. Permanent row deletion remains owner-only.
+    execute format('create policy %I_delete on public.%I for delete to authenticated using (public.is_project_owner(project_id))', t, t);
   end loop;
 end $$;
 
@@ -605,7 +930,7 @@ create table if not exists public.push_subscriptions (
   lang text not null default 'en' check (lang in ('en', 'ur')),
   created_at timestamptz not null default now()
 );
--- What this device wants to hear about (due, budget80, budget100, approvalRequests, approvalDecisions: true or
+-- What this device wants to hear about (activity, due, attention, budget80, budget100, approvalRequests, approvalDecisions: true or
 -- false; a missing key means yes) and the hour it wants the daily reminders, in Pakistan time.
 alter table public.push_subscriptions add column if not exists prefs jsonb not null default '{}'::jsonb;
 alter table public.push_subscriptions add column if not exists reminder_hour smallint not null default 9
@@ -630,7 +955,7 @@ alter table public.push_log enable row level security;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'project_files', 'contracts', 'project_members'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'project_files', 'contracts', 'project_members', 'member_permissions'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object then null;
