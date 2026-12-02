@@ -640,6 +640,11 @@
     --auth-base: #0b1220;
     --auth-dim: rgb(8 14 30 / 0.62);
   }
+  /* The sign-in screen keeps the bright sky and white fade in the dark theme too. */
+  .dark .auth-bg.auth-bg-bright {
+    --auth-base: #fff;
+    --auth-dim: transparent;
+  }
 }
 
 /* The sign-in and welcome card: a solid white card, very rounded, with a wide, soft, layered shadow so it floats over the sky. */
