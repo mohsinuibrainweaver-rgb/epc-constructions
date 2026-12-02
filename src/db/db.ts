@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Dexie, { type Table } from 'dexie'
 import { foldMaterials } from '../lib/materials'
-import type { Attachment, Conflict, Contract, MaterialLine, ProjectFile, Payment, PaymentPlan, Phase, Project, SettingRow, Transfer, Vendor } from './types'
+import type { Attachment, Conflict, Contract, MaterialLine, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Project, SettingRow, Transfer, Vendor } from './types'
 
 class AppDB extends Dexie {
   projects!: Table<Project, string>
@@ -12,6 +12,7 @@ class AppDB extends Dexie {
   transfers!: Table<Transfer, string>
   plans!: Table<PaymentPlan, string>
   materials!: Table<MaterialLine, string>
+  materialUsage!: Table<MaterialUsage, string>
   files!: Table<ProjectFile, string>
   contracts!: Table<Contract, string>
   /** Edits this device lost to a newer edit (local only, not synced). */
@@ -145,13 +146,29 @@ class AppDB extends Dexie {
         const patches = foldMaterials(await tx.table('materials').toArray(), await tx.table('payments').toArray())
         for (const [id, p] of patches) await tx.table('payments').update(id, { quantity: p.quantity, unit: p.unit, ...(p.dirty ? { dirty: 1 } : {}) })
       })
+    // v9: stock leaving the site. Material purchases remain payment rows; usage is tracked separately so money is never counted twice.
+    this.version(9).stores({
+      projects: 'id, type, updatedAt, dirty',
+      phases: 'id, projectId, order, dirty',
+      vendors: 'id, projectId, name, dirty',
+      payments: 'id, projectId, date, vendorId, phaseId, status, deletedAt, dirty',
+      attachments: 'id, paymentId, projectId, dirty',
+      transfers: 'id, projectId, date, dirty',
+      plans: 'id, projectId, dirty',
+      materials: 'id, projectId, date, item, dirty',
+      materialUsage: 'id, projectId, date, item, dirty',
+      files: 'id, projectId, kind, date, phaseId, dirty',
+      contracts: 'id, projectId, vendorId, status, dirty',
+      conflicts: 'id, at',
+      settings: 'key',
+    })
   }
 }
 
 export const db = new AppDB()
 
 /** Tables that are synced to the server. (The old materials table is not: its rows now live on the payments.) */
-export const SYNC_TABLES = [db.projects, db.phases, db.vendors, db.contracts, db.plans, db.payments, db.transfers, db.files, db.attachments] as const
+export const SYNC_TABLES = [db.projects, db.phases, db.vendors, db.contracts, db.plans, db.payments, db.materialUsage, db.transfers, db.files, db.attachments] as const
 
 // Local edits mark a row dirty and stamp it; writes that come from the server (sync) must not.
 // The marker lives on the Dexie transaction, so an edit made while a pull is running is still tracked.

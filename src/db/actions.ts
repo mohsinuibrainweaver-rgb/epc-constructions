@@ -1,5 +1,5 @@
 import { db, now, uid } from './db'
-import type { Attachment, Category, Contract, ContractVariation, FeeBasis, PhaseFeeKind, PayMode, Payment, ProjectFile, PaymentPlan, Phase, Project, Settings, Transfer, Vendor } from './types'
+import type { Attachment, Category, Contract, ContractVariation, FeeBasis, MaterialUsage, PhaseFeeKind, PayMode, Payment, ProjectFile, PaymentPlan, Phase, Project, Settings, Transfer, Vendor } from './types'
 import { cleanFileName, extForMime, isAudioName, isDocumentName, isVideoType } from '../lib/media'
 import { addDays, todayISO } from '../lib/format'
 import { approvalFields } from '../lib/approval'
@@ -229,6 +229,26 @@ export async function restorePayment(id: string): Promise<void> {
   await db.payments.update(id, { deletedAt: undefined, updatedAt: now() })
 }
 
+/* Material inventory usage (stock out). Purchases are already represented by material payments. */
+
+export type MaterialUsageInput = Omit<MaterialUsage, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'dirty'> & { id?: string }
+
+export async function saveMaterialUsage(input: MaterialUsageInput): Promise<string> {
+  const t = now()
+  const row = { ...input, item: input.item.trim(), note: input.note?.trim() || undefined }
+  if (input.id) {
+    await db.materialUsage.update(input.id, { ...row, updatedAt: t })
+    return input.id
+  }
+  const id = uid()
+  await db.materialUsage.add({ ...row, id, createdAt: t, updatedAt: t })
+  return id
+}
+
+export async function deleteMaterialUsage(id: string): Promise<void> {
+  await db.materialUsage.update(id, { deletedAt: now(), updatedAt: now() })
+}
+
 /** Removes payments that have been in the bin for more than 30 days. */
 export async function purgeBin(): Promise<void> {
   const cutoff = now() - BIN_DAYS * 24 * 60 * 60 * 1000
@@ -251,7 +271,7 @@ const toDataUrl = (blob: Blob): Promise<string> =>
   })
 
 export async function exportBackup(): Promise<string> {
-  const [projects, phases, vendors, payments, attachments, settings, transfers, plans, materials, files, contracts] = await Promise.all([
+  const [projects, phases, vendors, payments, attachments, settings, transfers, plans, materials, materialUsage, files, contracts] = await Promise.all([
     db.projects.toArray(),
     db.phases.toArray(),
     db.vendors.toArray(),
@@ -261,6 +281,7 @@ export async function exportBackup(): Promise<string> {
     db.transfers.toArray(),
     db.plans.toArray(),
     db.materials.toArray(),
+    db.materialUsage.toArray(),
     db.files.toArray(),
     db.contracts.toArray(),
   ])
@@ -283,6 +304,7 @@ export async function exportBackup(): Promise<string> {
     transfers,
     plans,
     materials,
+    materialUsage,
     files: filesOut,
     contracts,
     settings,
@@ -316,11 +338,12 @@ export async function importBackup(text: string): Promise<void> {
     const f = folds.get(p.id)
     return f ? { ...p, quantity: f.quantity, unit: f.unit } : p
   })
-  await db.transaction('rw', [db.projects, db.phases, db.vendors, db.payments, db.attachments, db.settings, db.transfers, db.plans, db.materials, db.files, db.contracts], async () => {
+  await db.transaction('rw', [db.projects, db.phases, db.vendors, db.payments, db.attachments, db.settings, db.transfers, db.plans, db.materials, db.materialUsage, db.files, db.contracts], async () => {
     await Promise.all([
       db.transfers.clear(),
       db.plans.clear(),
       db.materials.clear(),
+      db.materialUsage.clear(),
       db.files.clear(),
       db.contracts.clear(),
       db.projects.clear(),
@@ -338,6 +361,7 @@ export async function importBackup(text: string): Promise<void> {
     await db.transfers.bulkAdd(data.transfers ?? [])
     await db.plans.bulkAdd(data.plans ?? [])
     await db.materials.bulkAdd(data.materials ?? [])
+    await db.materialUsage.bulkAdd(data.materialUsage ?? [])
     await db.files.bulkAdd(files)
     await db.contracts.bulkAdd(data.contracts ?? [])
     await db.settings.bulkAdd(data.settings ?? [])

@@ -180,7 +180,7 @@ export function Statements() {
         <p className="mt-2 text-sm text-muted-foreground max-sm:hidden">{t('stmt.pdfHint')}</p>
       </div>
 
-      <Card className="grid gap-4 p-4 max-sm:gap-3 max-sm:border-0 max-sm:bg-transparent max-sm:bg-none max-sm:p-0 max-sm:shadow-none print:hidden">
+      <Card className="grid gap-3 p-3.5 max-sm:gap-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:bg-none max-sm:p-0 max-sm:shadow-none print:hidden">
         <div className="grid min-w-0 items-start gap-3 md:grid-cols-[auto_1fr]">
           <ViewTabs
             oneLine
@@ -236,14 +236,14 @@ export function Statements() {
             <Input id="stmt-to" type="date" value={to} min={from || undefined} max={todayISO()} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
-        <div className="grid gap-2">
-          <label className="flex min-h-11 items-center gap-3">
+        <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          <label className="flex min-h-9 items-center gap-2.5 py-0.5">
             <Checkbox checked={includePlanned} onCheckedChange={(c) => setIncludePlanned(c === true)} />
-            <span className="max-sm:text-sm">{t('stmt.includePlanned')}</span>
+            <span className="text-sm leading-snug">{t('stmt.includePlanned')}</span>
           </label>
-          <label className="flex min-h-11 items-center gap-3">
+          <label className="flex min-h-9 items-center gap-2.5 py-0.5">
             <Checkbox checked={includePending} onCheckedChange={(c) => setIncludePending(c === true)} />
-            <span className="max-sm:text-sm">{t('stmt.includePending')}</span>
+            <span className="text-sm leading-snug">{t('stmt.includePending')}</span>
           </label>
         </div>
       </Card>

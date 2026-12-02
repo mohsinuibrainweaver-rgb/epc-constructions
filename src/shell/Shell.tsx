@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Dialog, EmptyState } from '@/components/common'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Banknote, Bell, BellOff, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, Ellipsis, FileSignature, FileText, FolderOpen, GitCompareArrows, House, KeyRound, Layers3, Loader2, LogOut, Plus, ReceiptText, RefreshCw, Scale, Search, Settings as SettingsIcon, ShieldCheck, TriangleAlert, Users, WifiOff } from 'lucide-react'
+import { Banknote, Bell, BellOff, Boxes, CalendarClock, ChartColumn, Check, ChevronDown, ChevronRight, Ellipsis, FileSignature, FileText, FolderOpen, GitCompareArrows, House, KeyRound, Layers3, Loader2, LogOut, Plus, ReceiptText, RefreshCw, Scale, Search, Settings as SettingsIcon, ShieldCheck, TriangleAlert, Users, WifiOff } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { BrandLogo, BrandMark } from '@/components/Brand'
 import { useApp } from '@/app/AppContext'
@@ -34,6 +34,7 @@ const NAV: { to: string; key: Key; icon: typeof House; end?: boolean; ownerOnly?
   { to: '/vendors', key: 'nav.vendors', icon: Users, permission: 'viewVendors' },
   { to: '/contracts', key: 'nav.contracts', icon: FileSignature, permission: 'viewContracts' },
   { to: '/ledger', key: 'nav.ledger', icon: ReceiptText, permission: 'viewLedger' },
+  { to: '/materials', key: 'nav.materials', icon: Boxes, permission: 'viewReports' },
   { to: '/plans', key: 'nav.plans', icon: CalendarClock, permission: 'viewPlans' },
   { to: '/forecast', key: 'nav.forecast', icon: Banknote, permission: 'viewForecast' },
   { to: '/settlement', key: 'nav.settlement', icon: Scale, permission: 'viewSettlement' },
@@ -348,6 +349,7 @@ export function Shell() {
   const moreItems: { to: string; key: Key; icon: typeof ReceiptText; ownerOnly?: boolean; permission?: Action }[] = [
     { to: '/contracts', key: 'nav.contracts', icon: FileSignature, permission: 'viewContracts' },
     { to: '/ledger', key: 'nav.ledger', icon: ReceiptText, permission: 'viewLedger' },
+    { to: '/materials', key: 'nav.materials', icon: Boxes, permission: 'viewReports' },
     { to: '/plans', key: 'nav.plans', icon: CalendarClock, permission: 'viewPlans' },
     { to: '/forecast', key: 'nav.forecast', icon: Banknote, permission: 'viewForecast' },
     { to: '/settlement', key: 'nav.settlement', icon: Scale, permission: 'viewSettlement' },

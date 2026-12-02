@@ -172,6 +172,8 @@ export interface Payment extends Stamped {
   /** For a purchase of material: how much was bought, and in what unit. The rate is amount divided by quantity. null clears a value synced before. */
   quantity?: number | null
   unit?: MaterialUnit | null
+  /** Structured material group for reporting. Missing on old payments; those are classified from their purpose at display time. */
+  materialType?: MaterialType | null
 }
 
 /** Money moving between the project owner and a project member. */
@@ -208,6 +210,8 @@ export interface PaymentPlan extends Stamped {
 
 export type MaterialUnit = 'bag' | 'kg' | 'ton' | 'piece' | 'cft' | 'sqft' | 'rft' | 'trip' | 'box' | 'litre' | 'other'
 export const MATERIAL_UNITS: MaterialUnit[] = ['bag', 'kg', 'ton', 'piece', 'cft', 'sqft', 'rft', 'trip', 'box', 'litre', 'other']
+export type MaterialType = 'cement' | 'bricks' | 'steel' | 'sand' | 'gravel' | 'tiles' | 'plumbing' | 'miscellaneous'
+export const MATERIAL_TYPES: MaterialType[] = ['cement', 'bricks', 'steel', 'sand', 'gravel', 'tiles', 'plumbing', 'miscellaneous']
 
 /**
  * The old Materials list (retired): one purchase of a material. Its quantity and unit now live on the payment (see
@@ -227,6 +231,17 @@ export interface MaterialLine extends Stamped {
   phaseId?: string
   /** The payment created from this line, if any. */
   paymentId?: string
+  note?: string
+}
+
+/** Material taken from site stock and consumed in construction. Purchases remain payments; this records stock leaving inventory. */
+export interface MaterialUsage extends Stamped {
+  projectId: string
+  date: string
+  item: string
+  quantity: number
+  unit: MaterialUnit
+  phaseId?: string
   note?: string
 }
 
@@ -293,7 +308,7 @@ export interface Contract extends Stamped {
 }
 
 /** Synced tables whose edits can be replaced by a newer edit made on another phone. */
-export type ConflictTable = 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'transfers' | 'materials' | 'files'
+export type ConflictTable = 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'transfers' | 'materials' | 'materialUsage' | 'files'
 
 /**
  * An edit of this device that the server refused because a newer edit of the same row was already there.

@@ -11,7 +11,7 @@ import type { Attachment, Payment } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { fileSize, formatDate, money, moneyRate } from '@/lib/format'
 import { useObjectUrl } from '@/lib/image'
-import { hasQuantity, num, rateOf } from '@/lib/materials'
+import { hasQuantity, materialTypeOf, num, rateOf } from '@/lib/materials'
 import { attachmentMime, isAudio, isPictureOrVideo } from '@/lib/media'
 import { ensureAttachmentBlob } from '@/sync/engine'
 import { payerLabel } from '@/lib/members'
@@ -142,6 +142,7 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
             {phase && <Row label={t('pay.phase')}>{phaseName(phase)}</Row>}
             {who && <Row label={t('ledger.vendor')}>{who}</Row>}
             <Row label={t('pay.category')}>{[t(`cat.${p.category}` as Key), p.category === 'misc' && p.miscType ? t(`misc.${p.miscType}` as Key) : ''].filter(Boolean).join(' · ')}</Row>
+            {p.category === 'material' && <Row label={t('mat.type')}>{t(`materialType.${materialTypeOf(p)}` as Key)}</Row>}
             {hasQuantity(p) && <Row label={t('mat.quantity')}>{t('mat.at', { qty: num(p.quantity), unit: t(`unit.${p.unit}` as Key), rate: moneyRate(rateOf(p)) })}</Row>}
             <Row label={t('ledger.mode')}>{t(p.mode === 'cash' ? 'mode.cash' : 'mode.bank')}</Row>
             {p.mode === 'bank' && p.bankName && <Row label={t('pay.bankName')}>{p.bankName}</Row>}

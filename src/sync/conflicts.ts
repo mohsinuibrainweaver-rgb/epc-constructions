@@ -44,6 +44,7 @@ const FIELDS: FieldSpec[] = [
   { key: 'status', label: 'conflict.f.status', kind: 'status' },
   { key: 'mode', label: 'conflict.f.mode', kind: 'mode' },
   { key: 'quantity', label: 'conflict.f.quantity', kind: 'text' },
+  { key: 'materialType', label: 'conflict.f.materialType', kind: 'text' },
   { key: 'rate', label: 'conflict.f.rate', kind: 'text' },
   { key: 'phone', label: 'conflict.f.phone', kind: 'text' },
   { key: 'note', label: 'conflict.f.note', kind: 'text' },

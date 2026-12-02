@@ -22,6 +22,7 @@ export async function purgeRevokedProjects(revokedProjectIds: string[], accessib
       db.files,
       db.attachments,
       db.materials,
+      db.materialUsage,
       db.settings,
     ],
     async () => {
@@ -40,6 +41,7 @@ export async function purgeRevokedProjects(revokedProjectIds: string[], accessib
         db.files.where('projectId').anyOf(revoked).delete(),
         db.attachments.where('projectId').anyOf(revoked).delete(),
         db.materials.where('projectId').anyOf(revoked).delete(),
+        db.materialUsage.where('projectId').anyOf(revoked).delete(),
       ])
       await db.projects.bulkDelete(revoked)
       await db.settings.bulkDelete(revoked.flatMap((id) => [

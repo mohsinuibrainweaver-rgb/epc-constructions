@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
 import { loadConflicts, type ConflictItem } from '../sync/conflicts'
-import type { Attachment, Contract, ProjectFile, Payment, PaymentPlan, Phase, Transfer, Vendor } from './types'
+import type { Attachment, Contract, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Transfer, Vendor } from './types'
 
 export function usePhases(projectId: string | undefined): Phase[] {
   return (
@@ -36,6 +36,21 @@ export function usePayments(projectId: string | undefined): Payment[] {
           ? (await db.payments.where('projectId').equals(projectId).toArray()).sort(
               (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt,
             )
+          : [],
+      [projectId],
+    ) ?? []
+  )
+}
+
+/** Material consumed on site, newest first. */
+export function useMaterialUsage(projectId: string | undefined): MaterialUsage[] {
+  return (
+    useLiveQuery(
+      async () =>
+        projectId
+          ? (await db.materialUsage.where('projectId').equals(projectId).toArray())
+              .filter((u) => !u.deletedAt)
+              .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
           : [],
       [projectId],
     ) ?? []

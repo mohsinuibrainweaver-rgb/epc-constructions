@@ -1,4 +1,4 @@
-import type { MaterialLine, MaterialUnit, Payment } from '../db/types'
+import { MATERIAL_TYPES, type MaterialLine, type MaterialType, type MaterialUnit, type MaterialUsage, type Payment } from '../db/types'
 import { groupDigits, parseAmount } from './format'
 import { groupNumber } from './region'
 import { isSpent } from './stats'
@@ -10,6 +10,23 @@ import { isSpent } from './stats'
 
 /** Same item written differently ("Cement ", "cement") is one item. */
 export const itemKey = (item: string): string => item.trim().toLowerCase().replace(/\s+/g, ' ')
+
+/** Classifies old payments without changing them. New payments store the chosen type explicitly. */
+export function inferMaterialType(purpose: string): MaterialType {
+  const s = itemKey(purpose)
+  if (/nail|shopper|plaster of paris|pop\b/.test(s)) return 'miscellaneous'
+  if (/cement|سیمنٹ/.test(s)) return 'cement'
+  if (/brick|bricks|eent|ent|اینٹ|kh[iy]?nger/.test(s)) return 'bricks'
+  if (/sariya|saria|steel|rebar|iron|سریا/.test(s)) return 'steel'
+  if (/sand|rait|reti|ر[یي]ت/.test(s)) return 'sand'
+  if (/bajri|gravel|crush|aggregate|geera|chips|بجری/.test(s)) return 'gravel'
+  if (/tile|tiles|marble|ٹائل/.test(s)) return 'tiles'
+  if (/pipe|plumb|sanitary|fitting|پائپ/.test(s)) return 'plumbing'
+  return 'miscellaneous'
+}
+
+export const materialTypeOf = (payment: Pick<Payment, 'purpose' | 'materialType'>): MaterialType =>
+  payment.materialType ?? inferMaterialType(payment.purpose)
 
 /** A payment that says how much was bought. */
 export type Purchase = Payment & { quantity: number; unit: MaterialUnit }
@@ -33,6 +50,7 @@ export interface PriceRow {
   average: number
   /** Last rate against the one before it: positive means the price went up. */
   change: number | undefined
+  materialType: MaterialType
 }
 
 /** Payments that count as a purchase for prices: spent (not removed, planned or held back) and with a quantity. */
@@ -66,6 +84,7 @@ export function priceRows(payments: Payment[]): PriceRow[] {
       max: Math.max(...rates),
       average: quantity > 0 ? spent / quantity : 0,
       change: prev && rateOf(prev) > 0 ? ((rateOf(last) - rateOf(prev)) / rateOf(prev)) * 100 : undefined,
+      materialType: materialTypeOf(last),
     })
   }
   return rows.sort((a, b) => b.spent - a.spent)
@@ -75,6 +94,67 @@ export function priceRows(payments: Payment[]): PriceRow[] {
 export function priceCoverage(payments: Payment[]): { withQuantity: number; total: number } {
   const material = payments.filter((p) => isSpent(p) && p.category === 'material')
   return { withQuantity: material.filter(hasQuantity).length, total: material.length }
+}
+
+export interface StockRow extends PriceRow {
+  used: number
+  remaining: number
+  utilization: number
+  /** Estimated cost of the quantity consumed, using the weighted average purchase rate. */
+  usedCost: number
+}
+
+/** Purchased stock, site consumption and balance for every material+unit pair. */
+export function stockRows(payments: Payment[], usage: MaterialUsage[]): StockRow[] {
+  const used = new Map<string, number>()
+  for (const u of usage) {
+    if (u.deletedAt || !(u.quantity > 0)) continue
+    const key = `${itemKey(u.item)}|${u.unit}`
+    used.set(key, (used.get(key) ?? 0) + u.quantity)
+  }
+  return priceRows(payments).map((row) => {
+    const consumed = used.get(row.key) ?? 0
+    return {
+      ...row,
+      used: consumed,
+      remaining: row.quantity - consumed,
+      utilization: row.quantity > 0 ? (consumed / row.quantity) * 100 : 0,
+      usedCost: consumed * row.average,
+    }
+  })
+}
+
+export interface MaterialCostItem {
+  label: string
+  amount: number
+}
+
+export interface MaterialSummary {
+  type: MaterialType
+  spent: number
+  inventory: StockRow[]
+  items: MaterialCostItem[]
+}
+
+/** Fixed, understandable material groups. Payments without quantity still contribute their full cost. */
+export function materialSummaries(payments: Payment[], usage: MaterialUsage[]): MaterialSummary[] {
+  const inventory = stockRows(payments, usage)
+  const paid = payments.filter((p) => isSpent(p) && p.category === 'material')
+  return MATERIAL_TYPES.map((type) => {
+    const group = paid.filter((p) => materialTypeOf(p) === type)
+    const costs = new Map<string, { label: string; amount: number }>()
+    for (const p of group) {
+      const key = itemKey(p.purpose)
+      const current = costs.get(key)
+      costs.set(key, { label: current?.label ?? p.purpose.trim(), amount: (current?.amount ?? 0) + p.amount })
+    }
+    return {
+      type,
+      spent: group.reduce((sum, p) => sum + p.amount, 0),
+      inventory: inventory.filter((r) => r.materialType === type),
+      items: [...costs.values()].sort((a, b) => b.amount - a.amount),
+    }
+  })
 }
 
 /** The latest purchase of each item (any unit), for suggestions on the form. Newest first. */

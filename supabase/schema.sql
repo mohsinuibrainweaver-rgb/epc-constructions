@@ -280,6 +280,24 @@ create table if not exists public.materials (
 
 create index if not exists materials_project on public.materials (project_id, server_updated_at);
 
+-- Material consumed on site. Purchases and their cost stay on payments; these rows subtract quantity from stock without
+-- creating another financial entry.
+create table if not exists public.material_usage (
+  id uuid primary key,
+  project_id uuid not null references public.projects (id) on delete cascade,
+  date date not null,
+  item text not null,
+  quantity numeric not null check (quantity > 0),
+  unit text not null check (unit in ('bag', 'kg', 'ton', 'piece', 'cft', 'sqft', 'rft', 'trip', 'box', 'litre', 'other')),
+  phase_id uuid,
+  note text,
+  created_at bigint not null,
+  updated_at bigint not null,
+  deleted_at bigint,
+  server_updated_at timestamptz not null default now()
+);
+create index if not exists material_usage_project on public.material_usage (project_id, server_updated_at);
+
 create table if not exists public.project_files (
   id uuid primary key,
   project_id uuid not null references public.projects (id) on delete cascade,
@@ -334,6 +352,7 @@ alter table public.vendors add column if not exists bank_name text;
 -- older tables; nothing is removed. (The separate materials table is kept, so an older phone does not break.)
 alter table public.payments add column if not exists quantity numeric check (quantity > 0);
 alter table public.payments add column if not exists unit text check (unit in ('bag', 'kg', 'ton', 'piece', 'cft', 'sqft', 'rft', 'trip', 'box', 'litre', 'other'));
+alter table public.payments add column if not exists material_type text check (material_type in ('cement', 'bricks', 'steel', 'sand', 'gravel', 'tiles', 'plumbing', 'miscellaneous'));
 
 -- One-time move of the old materials list: each line's quantity and unit go onto the payment it was created with, and the line is
 -- then marked deleted, so running this file again finds nothing left to move (a quantity removed later is never put back). Only
@@ -519,6 +538,12 @@ begin
     if public.has_permission(pid, 'editTransfers') then return new; else return null; end if;
   elsif tg_table_name = 'payment_plans' then
     if public.has_permission(pid, 'managePlans') then return new; else return null; end if;
+  elsif tg_table_name = 'material_usage' then
+    if o is null then
+      if public.has_permission(pid, 'addPayments') then return new; else return null; end if;
+    elsif (o ->> 'deleted_at') is distinct from (n ->> 'deleted_at') then
+      if public.has_permission(pid, 'deletePayments') then return new; else return null; end if;
+    elsif public.has_permission(pid, 'editPayments') then return new; else return null; end if;
   elsif tg_table_name in ('attachments', 'project_files') then
     if public.has_permission(pid, 'manageFiles') then return new; else return null; end if;
   elsif tg_table_name = 'payments' then
@@ -587,7 +612,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'project_files', 'contracts'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'contracts'] loop
     execute format('drop trigger if exists %I_stamp on public.%I', t, t);
     execute format(
       'create trigger %I_stamp before insert or update on public.%I for each row execute function public.sync_stamp()',
@@ -599,7 +624,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'project_files', 'contracts'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'material_usage', 'project_files', 'contracts'] loop
     execute format('drop trigger if exists %I_guard on public.%I', t, t);
     execute format(
       'create trigger %I_guard before insert or update on public.%I for each row execute function public.role_guard()',
@@ -829,6 +854,7 @@ alter table public.attachments enable row level security;
 alter table public.payment_plans enable row level security;
 alter table public.transfers enable row level security;
 alter table public.materials enable row level security;
+alter table public.material_usage enable row level security;
 alter table public.project_files enable row level security;
 alter table public.contracts enable row level security;
 alter table public.role_permissions enable row level security;
@@ -885,7 +911,7 @@ create policy invites_delete on public.project_invites for delete to authenticat
 do $$
 declare t text;
 begin
-  foreach t in array array['phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'project_files', 'contracts'] loop
+  foreach t in array array['phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'contracts'] loop
     -- Every member reads and writes; what a builder may not change is held back by the guard triggers above (an ignored write,
     -- not an error, so a batch of rows is never failed by one). Only an investor removes a row for good.
     execute format('drop policy if exists %I_all on public.%I', t, t);
@@ -955,7 +981,7 @@ alter table public.push_log enable row level security;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'project_files', 'contracts', 'project_members', 'member_permissions'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'contracts', 'project_members', 'member_permissions'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object then null;

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChartColumn } from 'lucide-react'
+import { ChartColumn, Download } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { EmptyState, PageHeader } from '@/components/common'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { ViewTabs } from '@/components/ui/tabs'
@@ -136,8 +137,16 @@ export function Reports() {
   }, [payments, phases, vendors, phaseName, t, lang])
 
   return (
-    <>
-      <PageHeader title={t('reports.title')} />
+    <div className="reports-page contents print:block">
+      <PageHeader
+        title={t('reports.title')}
+        actions={
+          <Button variant="secondary" className="print:hidden" onClick={() => window.print()} disabled={payments.length === 0}>
+            <Download aria-hidden="true" />
+            {t('reports.download')}
+          </Button>
+        }
+      />
       {payments.length === 0 ? (
         <Card>
           <EmptyState icon={ChartColumn} title={t('reports.empty')} body={t('reports.emptyBody')} />
@@ -174,6 +183,6 @@ export function Reports() {
           </div>
         </>
       )}
-    </>
+    </div>
   )
 }

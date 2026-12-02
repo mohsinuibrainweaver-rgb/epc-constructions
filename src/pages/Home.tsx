@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, CalendarClock, HandCoins, Layers3, type LucideIcon, ReceiptText, Target, Wallet } from 'lucide-react'
+import { ArrowUpRight, Building2, CalendarClock, HandCoins, Layers3, type LucideIcon, ReceiptText, Target, Wallet } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useApp } from '@/app/AppContext'
 import { CardHeading } from '@/components/CardHeading'
@@ -18,6 +18,7 @@ import { attentionItems } from '@/lib/attention'
 import { costSplit } from '@/lib/cost'
 import { contractAlerts } from '@/lib/contracts'
 import { addDays, formatDate, money, todayISO } from '@/lib/format'
+import { useObjectUrl } from '@/lib/image'
 import { cn } from '@/lib/utils'
 import { MESH_TILE, meshCard } from '@/lib/mesh'
 import { budgetState, budgetTone, buildAlerts, fullPhases, isAwaitingApproval, isPlanned, isSpent, percent, phaseProgress, sum } from '@/lib/stats'
@@ -68,6 +69,7 @@ export function Home() {
   const phases = usePhases(project?.id)
   const contracts = useContracts(project?.id)
   const receiptIds = useReceiptIds(project?.id)
+  const projectImageUrl = useObjectUrl(project?.thumbnail)
   const live = payments.filter((p) => !p.deletedAt)
   // undefined until the first read finishes, so the empty "No payments yet" state never flashes.
   const liveCount = useLiveQuery(
@@ -176,7 +178,21 @@ export function Home() {
 
   return (
     <>
-      <PageHeader title={project.name} subtitle={project.location || undefined} phoneTitleHidden subtitleClassName="max-sm:text-sm" />
+      <PageHeader
+        title={project.name}
+        subtitle={project.location || undefined}
+        phoneTitleHidden
+        subtitleClassName="max-sm:text-sm"
+        leading={
+          <span className="grid size-14 overflow-hidden rounded-full bg-secondary text-primary shadow-sm ring-1 ring-border sm:size-16">
+            {projectImageUrl ? (
+              <img src={projectImageUrl} alt="" className="size-full object-cover" />
+            ) : (
+              <Building2 aria-hidden="true" className="m-auto size-6 sm:size-7" />
+            )}
+          </span>
+        }
+      />
 
       {canViewLedger && <section aria-label={t('home.budget')} className={cn('order-1 grid grid-cols-2 gap-3 md:order-none md:gap-6', showPlanned ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
         <Kpi label={t('home.spent')} value={money(spent)} icon={HandCoins} mesh={0} to="/ledger">

@@ -1,6 +1,6 @@
 import type { Table } from 'dexie'
 import { db } from '../db/db'
-import type { Attachment, Contract, ProjectFile, Payment, PaymentPlan, Phase, Project, Transfer, Vendor } from '../db/types'
+import type { Attachment, Contract, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Project, Transfer, Vendor } from '../db/types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
@@ -9,7 +9,7 @@ const nul = <T>(v: T | undefined): T | null => (v === undefined ? null : v)
 const und = <T>(v: T | null | undefined): T | undefined => (v === null || v === undefined ? undefined : v)
 
 export interface TableDef {
-  name: 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'transfers' | 'files' | 'attachments'
+  name: 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'materialUsage' | 'transfers' | 'files' | 'attachments'
   /** The server table name when it differs from the local one. */
   remote?: string
   /** Added after the first release: a server without the newer schema must not break the rest of the sync. */
@@ -244,6 +244,7 @@ export const TABLES: TableDef[] = [
         : {}),
       // How much was bought (a material purchase): sent only once set (null: it was removed), so an older server keeps syncing.
       ...(p.quantity !== undefined || p.unit !== undefined ? { quantity: nul(p.quantity), unit: nul(p.unit) } : {}),
+      ...(p.materialType !== undefined ? { material_type: nul(p.materialType) } : {}),
       // Sent only once an entry has been through approval, so a server without these columns keeps syncing.
       ...(p.approval
         ? { approval: p.approval, approved_by: nul(p.approvedBy), approved_at: nul(p.approvedAt), reject_reason: nul(p.rejectReason) }
@@ -274,6 +275,7 @@ export const TABLES: TableDef[] = [
       bankRef: und(r.bank_ref),
       quantity: r.quantity === null || r.quantity === undefined ? undefined : Number(r.quantity),
       unit: und(r.unit),
+      materialType: und(r.material_type),
       approval: und(r.approval),
       approvedBy: und(r.approved_by),
       approvedAt: r.approved_at === null || r.approved_at === undefined ? undefined : Number(r.approved_at),
@@ -302,6 +304,34 @@ export const TABLES: TableDef[] = [
       date: r.date,
       amount: Number(r.amount),
       kind: r.kind,
+      note: und(r.note),
+      ...fromStamps(r),
+    }),
+  },
+  {
+    name: 'materialUsage',
+    remote: 'material_usage',
+    optional: true,
+    table: db.materialUsage,
+    toRemote: (u: MaterialUsage) => ({
+      id: u.id,
+      project_id: u.projectId,
+      date: u.date,
+      item: u.item,
+      quantity: u.quantity,
+      unit: u.unit,
+      phase_id: nul(u.phaseId),
+      note: nul(u.note),
+      ...stamps(u),
+    }),
+    fromRemote: (r): MaterialUsage => ({
+      id: r.id,
+      projectId: r.project_id,
+      date: r.date,
+      item: r.item,
+      quantity: Number(r.quantity),
+      unit: r.unit,
+      phaseId: und(r.phase_id),
       note: und(r.note),
       ...fromStamps(r),
     }),

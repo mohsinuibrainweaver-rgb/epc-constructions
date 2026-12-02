@@ -705,6 +705,10 @@
     size: A4 landscape;
     margin: 12mm;
   }
+  @page reports {
+    size: A4 landscape;
+    margin: 12mm;
+  }
   html {
     color-scheme: light !important;
   }
@@ -727,6 +731,22 @@
   a {
     color: inherit;
     text-decoration: none;
+  }
+
+  /* Reports use a landscape sheet so the chart and paired breakdowns remain readable.
+     Screen controls are hidden by their print utilities; each card stays together where possible. */
+  body:has(.reports-page) {
+    page: reports;
+  }
+  .reports-page {
+    display: block !important;
+  }
+  .reports-page > :not(:last-child) {
+    margin-bottom: 5mm;
+  }
+  .reports-page [data-slot='card'] {
+    break-inside: avoid-page;
+    box-shadow: none !important;
   }
 
   /* Statements have eight useful columns, so they get a named landscape page instead of

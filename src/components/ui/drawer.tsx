@@ -30,7 +30,7 @@ function DrawerHeader({ className, children, ...props }: React.ComponentProps<'d
   return (
     <div className={cn('flex min-h-16 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-5', className)} {...props}>
       <div className="grid min-w-0 gap-1">{children}</div>
-      <DialogPrimitive.Close className="grid size-10 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="Close">
+      <DialogPrimitive.Close className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="Close">
         <X className="size-5" aria-hidden="true" />
       </DialogPrimitive.Close>
     </div>

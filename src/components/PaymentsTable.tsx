@@ -16,7 +16,7 @@ import type { Payment } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { bankLine } from '@/lib/bank'
 import { addDays, formatDate, money, moneyRate, todayISO } from '@/lib/format'
-import { hasQuantity, num, rateOf } from '@/lib/materials'
+import { hasQuantity, materialTypeOf, num, rateOf } from '@/lib/materials'
 import { cn } from '@/lib/utils'
 import { payerLabel } from '@/lib/members'
 import { canChangePayment } from '@/lib/permissions'
@@ -105,13 +105,14 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
   }, [payments, sort, phaseMap, t, lang])
 
   const who = (p: Payment) => (p.vendorId && vendorMap.get(p.vendorId)) || p.payeeName || ''
-  // Under the purpose: the kind of miscellaneous cost, or for a material purchase how much was bought and at what rate.
-  const sub = (p: Payment) =>
-    p.category === 'misc' && p.miscType
-      ? t(`misc.${p.miscType}` as Key)
-      : hasQuantity(p)
-        ? t('mat.at', { qty: num(p.quantity), unit: t(`unit.${p.unit}` as Key), rate: moneyRate(rateOf(p)) })
-        : ''
+  // Under the purpose: the cost kind, plus quantity/rate when a material purchase has that optional detail.
+  const sub = (p: Payment) => {
+    if (p.category === 'misc' && p.miscType) return t(`misc.${p.miscType}` as Key)
+    if (p.category !== 'material') return ''
+    const type = t(`materialType.${materialTypeOf(p)}` as Key)
+    if (!hasQuantity(p)) return type
+    return `${type} · ${t('mat.at', { qty: num(p.quantity), unit: t(`unit.${p.unit}` as Key), rate: moneyRate(rateOf(p)) })}`
+  }
 
   const attachmentBadge = (p: Payment) => {
     const count = attachmentCounts.get(p.id) ?? 0

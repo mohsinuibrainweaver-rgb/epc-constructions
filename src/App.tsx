@@ -18,6 +18,7 @@ const VendorDetail = lazy(() => import('./pages/Vendors').then((m) => ({ default
 const Ledger = lazy(() => import('./pages/Ledger').then((m) => ({ default: m.Ledger })))
 const AddPayment = lazy(() => import('./pages/AddPayment').then((m) => ({ default: m.AddPayment })))
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })))
+const Materials = lazy(() => import('./pages/Materials').then((m) => ({ default: m.Materials })))
 const Compare = lazy(() => import('./pages/Compare').then((m) => ({ default: m.Compare })))
 const Forecast = lazy(() => import('./pages/Forecast').then((m) => ({ default: m.Forecast })))
 const Plans = lazy(() => import('./pages/Plans').then((m) => ({ default: m.Plans })))
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="add" element={<AddPaymentGate />} />
           <Route path="payments/:id" element={<EditPaymentGate />} />
           <Route path="reports" element={<PermissionGate permission="viewReports"><Reports /></PermissionGate>} />
+          <Route path="materials" element={<PermissionGate permission="viewReports"><Materials /></PermissionGate>} />
           <Route path="compare" element={<PermissionGate permission="viewCompare"><Compare /></PermissionGate>} />
           <Route path="forecast" element={<PermissionGate permission="viewForecast"><Forecast /></PermissionGate>} />
           <Route path="plans" element={<PermissionGate permission="viewPlans"><Plans /></PermissionGate>} />
@@ -121,7 +123,6 @@ export default function App() {
           <Route path="contracts/:id" element={<PermissionGate permission="viewContracts"><ContractDetail /></PermissionGate>} />
           <Route path="statements" element={<PermissionGate permission="viewStatements"><Statements /></PermissionGate>} />
           <Route path="roles" element={<OwnerRolesGate />} />
-          <Route path="materials" element={<Navigate to="/reports" replace />} />
           <Route path="files" element={<PermissionGate permission="viewFiles"><Files /></PermissionGate>} />
           <Route path="more" element={<More />} />
           <Route path="settings" element={<SettingsLayout />}>

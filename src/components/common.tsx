@@ -220,7 +220,7 @@ export function Field({
   const describedBy = [hint && !error ? hintId : undefined, error ? errId : undefined].filter(Boolean).join(' ') || undefined
   const only = Children.count(children) === 1 && isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null
   return (
-    <div className={cn('grid gap-1.5', className)}>
+    <div className={cn('grid min-w-0 gap-1.5', className)}>
       <Label htmlFor={id} className="text-sm font-semibold">
         {label}
       </Label>
@@ -269,12 +269,15 @@ export function BackLink({ to, label }: { to: string; label: string }) {
   )
 }
 
-export function PageHeader({ title, subtitle, actions, phoneTitleHidden, subtitleClassName, titleClassName, actionsBeside }: { title: string; subtitle?: string; actions?: ReactNode; /** On a phone the app bar already shows this name, so the big heading is kept for screen readers only. */ phoneTitleHidden?: boolean; subtitleClassName?: string; titleClassName?: string; /** On a phone (360 px and wider) keep the buttons on the heading's line (at its end) instead of wrapping under it; a long heading then takes two lines. */ actionsBeside?: boolean }) {
+export function PageHeader({ title, subtitle, actions, leading, phoneTitleHidden, subtitleClassName, titleClassName, actionsBeside }: { title: string; subtitle?: string; actions?: ReactNode; /** Optional compact visual kept beside the title and subtitle. */ leading?: ReactNode; /** On a phone the app bar already shows this name, so the big heading is kept for screen readers only. */ phoneTitleHidden?: boolean; subtitleClassName?: string; titleClassName?: string; /** On a phone (360 px and wider) keep the buttons on the heading's line (at its end) instead of wrapping under it; a long heading then takes two lines. */ actionsBeside?: boolean }) {
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-3', actionsBeside && 'max-sm:min-[360px]:flex-nowrap', phoneTitleHidden && !subtitle && !actions && 'max-sm:contents')}>
-      <div className={cn('min-w-0', actionsBeside && 'max-sm:min-[360px]:flex-1')}>
-        <h1 className={cn('text-2xl font-semibold tracking-tight text-balance sm:text-3xl', phoneTitleHidden && 'max-sm:sr-only', titleClassName)}>{title}</h1>
-        {subtitle && <p className={cn('text-muted-foreground', subtitleClassName)}>{subtitle}</p>}
+      <div className={cn('flex min-w-0 items-center gap-3', actionsBeside && 'max-sm:min-[360px]:flex-1')}>
+        {leading && <span className={cn('shrink-0', phoneTitleHidden && 'max-sm:hidden')}>{leading}</span>}
+        <div className="min-w-0">
+          <h1 className={cn('text-2xl font-semibold tracking-tight text-balance sm:text-3xl', phoneTitleHidden && 'max-sm:sr-only', titleClassName)}>{title}</h1>
+          {subtitle && <p className={cn('text-muted-foreground', subtitleClassName)}>{subtitle}</p>}
+        </div>
       </div>
       {actions && <div className={cn('flex flex-wrap items-center gap-2', actionsBeside && 'max-sm:min-[360px]:shrink-0 max-sm:min-[360px]:flex-nowrap')}>{actions}</div>}
     </div>

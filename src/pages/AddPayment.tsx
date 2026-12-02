@@ -19,11 +19,13 @@ import { canChangePayment } from '@/lib/permissions'
 import { useAttachments, useContracts, usePayments, usePhases, useTransfers, useVendors } from '@/db/hooks'
 import {
   CATEGORIES,
+  MATERIAL_TYPES,
   MATERIAL_UNITS,
   MISC_TYPES,
   type Attachment,
   type Category,
   type MaterialUnit,
+  type MaterialType,
   type MiscType,
   type PayMode,
   type PayStatus,
@@ -36,7 +38,7 @@ import { formatDate, groupDigits, money, moneyRate, parseAmount, todayISO } from
 import { compressImage } from '@/lib/image'
 import { convertToMp3 } from '@/lib/audio'
 import { extForMime, isAudio, isAudioName, isAudioType, isDocumentName, isDocumentType, isPictureOrVideo, isVideoType, MAX_ATTACHMENT_BYTES, mimeForPath, PAYMENT_ACCEPT } from '@/lib/media'
-import { itemKey, knownItems, parseDecimal, rateOf, solveEntry } from '@/lib/materials'
+import { itemKey, knownItems, materialTypeOf, parseDecimal, rateOf, solveEntry } from '@/lib/materials'
 import { lastPaymentTo, possibleDouble, vendorDefaults } from '@/lib/recent'
 import { BankSelect } from '@/components/BankSelect'
 import { FileDropzone } from '@/components/FileDropzone'
@@ -159,7 +161,8 @@ export function AddPayment() {
   const [contractId, setContractId] = useState(sp.get('contract') ?? '')
   const [payee, setPayee] = useState('')
   const [phaseId, setPhaseId] = useState(sp.get('phase') ?? '')
-  const [category, setCategory] = useState<Category>(lastCategory)
+  const [category, setCategory] = useState<Category>(sp.get('category') === 'material' ? 'material' : lastCategory)
+  const [materialType, setMaterialType] = useState<MaterialType | ''>('')
   // A material purchase: how much was bought. The rate is worked out from the amount (see solveEntry).
   const [quantity, setQuantity] = useState('')
   const [unit, setUnit] = useState<MaterialUnit>('bag')
@@ -183,7 +186,7 @@ export function AddPayment() {
   const [bankRef, setBankRef] = useState('')
   const [newFiles, setNewFiles] = useState<{ key: number; blob: Blob }[]>([])
   const [removed, setRemoved] = useState<string[]>([])
-  const [errors, setErrors] = useState<{ amount?: string; purpose?: string; date?: string; quantity?: string; projectCash?: string }>({})
+  const [errors, setErrors] = useState<{ amount?: string; purpose?: string; date?: string; materialType?: string; quantity?: string; projectCash?: string }>({})
   const [dup, setDup] = useState(false)
   const [vendorOpen, setVendorOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -202,6 +205,7 @@ export function AddPayment() {
     setPayee(existing.payeeName ?? '')
     setPhaseId(existing.phaseId ?? '')
     if (existing.category !== 'misc') setCategory(existing.category)
+    if (existing.category === 'material') setMaterialType(materialTypeOf(existing))
     if (existing.miscType) setMiscType(existing.miscType)
     setStatus(existing.status)
     setMode(existing.mode)
@@ -268,7 +272,10 @@ export function AddPayment() {
   const typeItem = (value: string) => {
     setPurpose(value)
     const known = items.find((i) => itemKey(i.purpose) === itemKey(value))
-    if (known && isMaterial && !unitChosen && !quantity) setUnit(known.unit)
+    if (known && isMaterial) {
+      if (!unitChosen && !quantity) setUnit(known.unit)
+      if (!materialType) setMaterialType(materialTypeOf(known))
+    }
   }
 
   /** Choosing a contract fills in its vendor and phase when those are still empty. */
@@ -452,13 +459,14 @@ export function AddPayment() {
     if (amt <= 0) errs.amount = t('pay.errAmount')
     if (!purpose.trim()) errs.purpose = t('pay.errPurpose')
     if (!date) errs.date = t('pay.errDate')
+    if (isMaterial && !materialType) errs.materialType = t('mat.errType')
     if (isMaterial && quantity.trim() && parseDecimal(quantity) <= 0) errs.quantity = t('mat.errQty')
     if (selectedProjectCash > amt) errs.projectCash = t('cash.errOverPayment')
     else if (selectedProjectCash > availableProjectCash) errs.projectCash = t('cash.errInsufficient', { amount: money(Math.max(0, availableProjectCash)) })
     setErrors(errs)
     if (Object.keys(errs).length) {
       // Move focus to the first field with a problem (WCAG 3.3.1).
-      const first = errs.amount ? 'amount' : errs.date ? 'date' : errs.purpose ? 'purpose' : errs.quantity ? 'quantity' : 'project-cash-amount'
+      const first = errs.amount ? 'amount' : errs.date ? 'date' : errs.purpose ? 'purpose' : errs.materialType ? 'material-type' : errs.quantity ? 'quantity' : 'project-cash-amount'
       document.getElementById(first)?.focus()
       return
     }
@@ -495,6 +503,7 @@ export function AddPayment() {
           // How much was bought: kept only for a material purchase; null removes a value that was saved before.
           quantity: isMaterial && parseDecimal(quantity) > 0 ? parseDecimal(quantity) : existing?.quantity ? null : undefined,
           unit: isMaterial && parseDecimal(quantity) > 0 ? unit : existing?.unit ? null : undefined,
+          materialType: isMaterial && materialType ? materialType : existing?.materialType ? null : undefined,
           purpose: purpose.trim(),
           status,
           mode,
@@ -690,6 +699,12 @@ export function AddPayment() {
 
           {isMaterial && (
             <div className="grid grid-cols-2 gap-4 max-sm:gap-3 sm:col-span-2 sm:grid-cols-3">
+              <Field label={t('mat.type')} htmlFor="material-type" error={errors.materialType} className="col-span-2 sm:col-span-3">
+                <Dropdown value={materialType} onChange={(e) => { setMaterialType(e.target.value as MaterialType); setErrors((x) => ({ ...x, materialType: undefined })) }}>
+                  <option value="">{t('mat.chooseType')}</option>
+                  {MATERIAL_TYPES.map((m) => <option key={m} value={m}>{t(`materialType.${m}` as Key)}</option>)}
+                </Dropdown>
+              </Field>
               <Field label={t('mat.quantity')} htmlFor="quantity" error={errors.quantity}>
                 <Input placeholder={t('ph.quantity')} className="tabular" inputMode="decimal" autoComplete="off" value={quantity} onChange={(e) => entry('quantity', e.target.value)} />
               </Field>
@@ -887,6 +902,7 @@ export function AddPayment() {
             {(labelId) => (
               <ViewTabs
                 fill
+                scrollable
                 size="default"
                 labelledBy={labelId}
                 value={paidBy}

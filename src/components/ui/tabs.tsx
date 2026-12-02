@@ -132,6 +132,7 @@ function ViewTabs({
   size = 'xs',
   fill,
   oneLine,
+  scrollable,
 }: {
   tabs: ViewTab[]
   /** `xs` is compact (settings, filters); `default` is the roomy one for a form choice. */
@@ -140,6 +141,8 @@ function ViewTabs({
   fill?: boolean
   /** On a phone: many short tabs stay on one line, sharing the width with tight padding, and slide sideways only if the screen is too narrow even so. Wider screens are unchanged. */
   oneLine?: boolean
+  /** Keep full labels on one line and scroll inside the control when they do not fit. */
+  scrollable?: boolean
   /** The name of the group, as text; or `labelledBy`, the id of a visible label (a settings row). */
   label?: string
   labelledBy?: string
@@ -151,20 +154,20 @@ function ViewTabs({
   // On a screen too narrow even for one tight line the list slides sideways: keep the chosen tab in view (only that list moves, never the page).
   const root = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
-    if (!oneLine) return
+    if (!oneLine && !scrollable) return
     const list = root.current?.querySelector<HTMLElement>('[data-slot="tabs-list"]')
     const active = list?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
     if (!list || !active || list.scrollWidth <= list.clientWidth) return
     const a = active.getBoundingClientRect()
     const b = list.getBoundingClientRect()
     list.scrollBy({ left: a.left - b.left - (b.width - a.width) / 2, behavior: 'smooth' })
-  }, [oneLine, value])
+  }, [oneLine, scrollable, value])
   return (
-    <Tabs ref={root} value={value} onValueChange={onValueChange} className={cn('gap-0', className)}>
-      <TabsList size={size} aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy} className={cn(!fill && 'flex-wrap', fill && 'w-full', oneLine && 'max-sm:w-full max-sm:flex-nowrap max-sm:gap-0 max-sm:p-0.5 max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden')}>
+    <Tabs ref={root} value={value} onValueChange={onValueChange} className={cn('min-w-0 gap-0', fill && 'w-full', className)}>
+      <TabsList size={size} aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy} className={cn(!fill && !scrollable && 'flex-wrap', fill && 'w-full', oneLine && 'max-sm:w-full max-sm:flex-nowrap max-sm:gap-0 max-sm:p-0.5 max-sm:justify-start max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden', scrollable && 'w-full flex-nowrap justify-start overflow-x-auto [scrollbar-width:thin]')}>
         {tabs.map((tab) => (
-          <TabsTrigger key={tab.value} value={tab.value} disabled={tab.disabled} lang={tab.lang} aria-controls={undefined} className={cn(fill && 'flex-1', oneLine && 'max-sm:flex-1 max-sm:px-1.5 max-sm:text-xs max-sm:focus-visible:outline-offset-[-2px] max-sm:group-data-[size=xs]/tabs-list:px-1.5 max-sm:group-data-[size=xs]/tabs-list:text-xs')}>
-            {tab.label}
+          <TabsTrigger key={tab.value} value={tab.value} disabled={tab.disabled} lang={tab.lang} aria-controls={undefined} title={typeof tab.label === 'string' ? tab.label : undefined} className={cn(fill && !scrollable && 'min-w-0 flex-1', scrollable && 'shrink-0', oneLine && 'max-sm:flex-1 max-sm:px-1.5 max-sm:text-xs max-sm:focus-visible:outline-offset-[-2px] max-sm:group-data-[size=xs]/tabs-list:px-1.5 max-sm:group-data-[size=xs]/tabs-list:text-xs')}>
+            <span className={cn(fill && !scrollable && 'min-w-0 truncate')}>{tab.label}</span>
           </TabsTrigger>
         ))}
       </TabsList>
