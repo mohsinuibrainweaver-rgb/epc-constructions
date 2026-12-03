@@ -279,7 +279,8 @@ export interface ProjectFile extends Stamped {
   path?: string
 }
 
-export const MAX_FILE_BYTES = 15 * 1024 * 1024
+/** Project uploads stay below Supabase's 50 MB free-plan object limit. */
+export const MAX_FILE_BYTES = 40 * 1024 * 1024
 
 export type ContractStatus = 'active' | 'completed' | 'cancelled'
 export const CONTRACT_STATUSES: ContractStatus[] = ['active', 'completed', 'cancelled']

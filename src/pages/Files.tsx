@@ -314,8 +314,8 @@ export function Files() {
           onDelete={() => undefined}
         />
       )}
-      {can('manageFiles') && <FileDialog open={adding} defaultKind={kind} defaultPhaseId={phase || undefined} onClose={() => setAdding(false)} />}
-      {can('manageFiles') && <FileDialog open={!!editing} file={editing} defaultKind={kind} onClose={() => setEditing(undefined)} />}
+      {can('manageFiles') && <FileDialog open={adding} defaultPhaseId={phase || undefined} onClose={() => setAdding(false)} />}
+      {can('manageFiles') && <FileDialog open={!!editing} file={editing} onClose={() => setEditing(undefined)} />}
     </>
   )
 }

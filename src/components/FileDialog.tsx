@@ -1,42 +1,42 @@
 import { useEffect, useState } from 'react'
-import { Camera, FileUp } from 'lucide-react'
+import { FileUp } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
-import { Dialog, Field, GroupField } from '@/components/common'
+import { Dialog, Field } from '@/components/common'
 import { FileDropzone } from '@/components/FileDropzone'
 import { PickedFiles } from '@/components/FilePreview'
 import { useToast } from '@/components/Toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dropdown } from '@/components/ui/dropdown'
-import { PillRadioGroup, PillRadioItem } from '@/components/ui/pill-radio'
 import { Textarea } from '@/components/ui/textarea'
 import { addFiles, updateFile } from '@/db/actions'
 import { usePhases } from '@/db/hooks'
-import { DOC_TYPES, MAX_FILE_BYTES, type DocType, type FileKind, type ProjectFile } from '@/db/types'
+import { DOC_TYPES, MAX_FILE_BYTES, type DocType, type ProjectFile } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { todayISO } from '@/lib/format'
 import { compressImage } from '@/lib/image'
+import { isImageType, isVideoType, mimeForPath, PAYMENT_ACCEPT } from '@/lib/media'
 
-const DOC_ACCEPT = 'application/pdf,image/*,.doc,.docx,.xls,.xlsx'
+const kindOf = (file: Pick<File, 'name' | 'type'>): ProjectFile['kind'] => {
+  const mime = file.type || mimeForPath(file.name) || ''
+  return isImageType(mime) || isVideoType(mime) ? 'photo' : 'document'
+}
 
 /** Adds photos or documents (several at once), or edits the details of one that is already stored. */
 export function FileDialog({
   open,
   file,
-  defaultKind,
   defaultPhaseId,
   onClose,
 }: {
   open: boolean
   file?: ProjectFile
-  defaultKind: FileKind
   defaultPhaseId?: string
   onClose: () => void
 }) {
   const { t, project, phaseName } = useApp()
   const toast = useToast()
   const phases = usePhases(project?.id)
-  const [kind, setKind] = useState<FileKind>(defaultKind)
   const [picked, setPicked] = useState<File[]>([])
   const [title, setTitle] = useState('')
   const [docType, setDocType] = useState<DocType>('other')
@@ -48,7 +48,6 @@ export function FileDialog({
 
   useEffect(() => {
     if (!open) return
-    setKind(file?.kind ?? defaultKind)
     setPicked([])
     setTitle(file?.title ?? '')
     setDocType(file?.docType ?? 'other')
@@ -57,7 +56,7 @@ export function FileDialog({
     setNote(file?.note ?? '')
     setError('')
     setBusy(false)
-  }, [open, file, defaultKind, defaultPhaseId])
+  }, [open, file, defaultPhaseId])
 
   const submit = async () => {
     if (!project || busy) return
@@ -87,11 +86,12 @@ export function FileDialog({
       const items = await Promise.all(
         usable.map(async (f) => ({
           name: f.name,
-          // Photos are shrunk on the phone; documents are kept exactly as they are.
-          blob: kind === 'photo' ? await compressImage(f) : f,
+          kind: kindOf(f),
+          // Only still images are shrunk; videos, voice notes and documents are kept exactly as received.
+          blob: isImageType(f.type || mimeForPath(f.name)) ? await compressImage(f) : f,
         })),
       )
-      await addFiles(project.id, kind, items, { title, docType, phaseId, date: date || todayISO(), note })
+      await addFiles(project.id, items, { title, docType, phaseId, date: date || todayISO(), note })
       toast.show({ kind: 'success', message: t('files.saved') })
       onClose()
     } finally {
@@ -99,8 +99,8 @@ export function FileDialog({
     }
   }
 
-  const activeKind = file?.kind ?? kind
-  const Icon = activeKind === 'photo' ? Camera : FileUp
+  const activeKind = file?.kind
+  const hasDocument = picked.some((item) => kindOf(item) === 'document')
 
   return (
     <Dialog
@@ -128,28 +128,15 @@ export function FileDialog({
       >
         {!file && (
           <>
-            <GroupField label={t('files.kind')}>
-              {(labelId) => (
-                <PillRadioGroup
-                  aria-labelledby={labelId}
-                  value={kind}
-                  onValueChange={(v) => {
-                    setKind(v as FileKind)
-                    setPicked([])
-                  }}
-                >
-                  <PillRadioItem value="photo">{t('files.photos')}</PillRadioItem>
-                  <PillRadioItem value="document">{t('files.documents')}</PillRadioItem>
-                </PillRadioGroup>
-              )}
-            </GroupField>
+            <p className="text-sm font-semibold">{t('files.kind')}</p>
             <FileDropzone
-              key={kind}
-              accept={kind === 'photo' ? 'image/*' : DOC_ACCEPT}
+              accept={PAYMENT_ACCEPT}
               multiple
               maxBytes={MAX_FILE_BYTES}
-              icon={Icon}
-              browseLabel={kind === 'photo' ? t('files.pickPhoto') : t('files.pick')}
+              icon={FileUp}
+              browseLabel={t('files.pick')}
+              instruction={t('drop.media')}
+              hint={t('files.uploadHint')}
               onFiles={(files) => {
                 setPicked((xs) => [...xs, ...files])
                 setError('')
@@ -169,7 +156,7 @@ export function FileDialog({
           <Input placeholder={t('ph.fileTitle')} value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
         </Field>
 
-        {activeKind === 'document' && (
+        {(activeKind === 'document' || (!file && hasDocument)) && (
           <Field label={t('files.docType')}>
             <Dropdown value={docType} onChange={(e) => setDocType(e.target.value as DocType)}>
               {DOC_TYPES.map((d) => (
