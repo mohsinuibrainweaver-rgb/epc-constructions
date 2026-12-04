@@ -530,17 +530,16 @@ export interface FileMeta {
 /** Stores one or more files with the same details. Each file keeps its own name as the title unless one is given. */
 export async function addFiles(
   projectId: string,
-  kind: ProjectFile['kind'],
-  items: { blob: Blob; name: string; title?: string }[],
+  items: { blob: Blob; name: string; title?: string; kind: ProjectFile['kind'] }[],
   meta: Omit<FileMeta, 'title'> & { title?: string },
 ): Promise<void> {
   const t = now()
   const rows: ProjectFile[] = items.map((it, i) => ({
     id: uid(),
     projectId,
-    kind,
+    kind: it.kind,
     title: (items.length === 1 ? meta.title?.trim() : '') || it.title || it.name.replace(/\.[^.]+$/, ''),
-    docType: kind === 'document' ? meta.docType ?? 'other' : undefined,
+    docType: it.kind === 'document' ? meta.docType ?? 'other' : undefined,
     phaseId: meta.phaseId || undefined,
     date: meta.date,
     note: meta.note?.trim() || undefined,

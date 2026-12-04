@@ -79,7 +79,7 @@ function ErrorScreen({ error }: { error: Error }) {
   )
 }
 
-/** Catches a screen that failed to load (usually right after a new version was published) and recovers. */
+/** Catches a screen that failed to load (usually right after a new version was published) and recover. */
 class Boundary extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {}
   static getDerivedStateFromError(error: Error) {
