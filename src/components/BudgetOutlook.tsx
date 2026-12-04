@@ -94,8 +94,6 @@ export function BudgetOutlookCard({ phases, payments }: { phases: Phase[]; payme
   const o = budgetOutlook(phases, payments, project?.budget)
   const canEdit = Boolean(project && can('editProject'))
 
-  const scale = Math.max(o.budget ?? 0, o.projectedLow, 1)
-  const pct = (n: number) => `${Math.max(0, (n / scale) * 100)}%`
   const room = o.headroom && o.headroom > 0 ? o.headroom : 0
   const pastBudget = o.budget !== undefined && o.projectedLow > o.budget
   // Each part of the money is a bar segment and a small card; hovering a card lights up its segment (and dims the rest).
@@ -134,20 +132,6 @@ export function BudgetOutlookCard({ phases, payments }: { phases: Phase[]; payme
 
       {segments.length > 0 && (
         <>
-          <div
-            role="img"
-            aria-label={segments.map((s) => `${s.label}: ${money(s.amount)}`).join(', ')}
-            className="relative flex h-3 w-full overflow-hidden rounded-full bg-muted"
-          >
-            {segments.map((s) => (
-              <span
-                key={s.key}
-                className={cn('h-full transition-[width,opacity] duration-300 motion-reduce:transition-none', s.className, hot && hot !== s.key && 'opacity-25')}
-                style={{ width: pct(s.amount) }}
-              />
-            ))}
-            {pastBudget && o.budget && <span aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-foreground" style={{ insetInlineStart: pct(o.budget) }} />}
-          </div>
           {/* Phone: a plain legend (a dot in the bar's colour, the name, the share and the amount) in place of the four glass cards: it tells the same
               story in a third of the height. The cards below are for wider screens. */}
           <ul className="grid divide-y rounded-xl border sm:hidden">
@@ -222,7 +206,7 @@ export function BudgetOutlookCard({ phases, payments }: { phases: Phase[]; payme
       ) : (
         <p className="text-sm text-muted-foreground">{t('outlook.setBudget')}</p>
       )}
-      {(o.unpriced > 0 || o.estimatedLeft > 0) && o.projectedLow > 0 && <p className="text-sm text-muted-foreground">{t('outlook.atLeast', { amount: money(o.projectedLow) })}</p>}
+      {(o.unpriced > 0 || o.estimatedLeft > 0) && o.projectedLow > 0 && <p className="mt-1 border-t pt-3 text-sm text-muted-foreground sm:-mx-4 sm:-mb-4 sm:px-4 sm:pb-3">{t('outlook.atLeast', { amount: money(o.projectedLow) })}</p>}
 
       <BudgetDialog open={dialog} phases={phases} payments={payments} onClose={() => setDialog(false)} />
     </Card>

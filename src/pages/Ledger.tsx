@@ -214,7 +214,7 @@ export function Ledger() {
         }
       />
 
-      <Card className="p-4 max-sm:border-0 max-sm:bg-transparent max-sm:bg-none max-sm:p-0 max-sm:shadow-none">
+      <Card className="rounded-none border-x-0 border-t-0 px-0 pt-0 pb-4 shadow-none max-sm:border-0 max-sm:bg-transparent max-sm:bg-none max-sm:p-0 max-sm:shadow-none">
         <div role="search" aria-label={t('ledger.filtersLabel')} className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="col-span-full flex gap-2">
             <div className="relative min-w-0 flex-1">

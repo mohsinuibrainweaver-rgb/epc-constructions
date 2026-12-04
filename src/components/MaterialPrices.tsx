@@ -25,7 +25,6 @@ export function MaterialPrices({ rows, coverage, className }: { rows: PriceRow[]
         <CardHeading icon={Package} id="mat-prices">
           {t('mat.prices')}
         </CardHeading>
-        <p className="text-sm text-muted-foreground">{t('mat.pricesNote')}</p>
         {coverage && coverage.total > 0 && coverage.withQuantity < coverage.total && (
           <p className="mt-1 text-sm text-muted-foreground">{t('mat.coverage', { withQuantity: coverage.withQuantity, total: coverage.total })}</p>
         )}
@@ -64,7 +63,7 @@ export function MaterialPrices({ rows, coverage, className }: { rows: PriceRow[]
                       )}
                     </div>
                   </div>
-                  <dl className="grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-4">
+                  <dl className="grid grid-cols-2 gap-3 rounded-lg bg-gray-100 p-3 sm:grid-cols-4 dark:bg-muted">
                     <Stat label={t('mat.min')} value={moneyRate(r.min)} />
                     <Stat label={t('mat.max')} value={moneyRate(r.max)} />
                     <Stat label={t('mat.avg')} value={moneyRate(r.average)} />

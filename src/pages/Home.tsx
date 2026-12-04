@@ -20,7 +20,7 @@ import { contractAlerts } from '@/lib/contracts'
 import { addDays, formatDate, money, todayISO } from '@/lib/format'
 import { useObjectUrl } from '@/lib/image'
 import { cn } from '@/lib/utils'
-import { MESH_TILE, meshCard } from '@/lib/mesh'
+import { MESH_TILE, kpiMeshCard, meshCard, type KpiTint } from '@/lib/mesh'
 import { budgetState, budgetTone, buildAlerts, fullPhases, isAwaitingApproval, isPlanned, isSpent, percent, phaseProgress, sum } from '@/lib/stats'
 
 /**
@@ -28,13 +28,14 @@ import { budgetState, budgetTone, buildAlerts, fullPhases, isAwaitingApproval, i
  * On a phone the icon is small and sits beside the label, so a tile is about a third shorter; from the `sm` breakpoint up it is the
  * 48 px tile above the text, as before. (The label is written twice, once for each layout; only one is displayed.)
  */
-function Kpi({ label, value, icon: Icon, mesh, to, children, corner, className }: { label: string; value: string; icon: LucideIcon; /** Position in the row: picks the card's mesh gradient (lib/mesh.ts). */ mesh: number; to: string; children?: React.ReactNode; /** Shown in the top right corner from `sm` up (it replaces the hover arrow there); on a phone put the same thing in `children`. */ corner?: React.ReactNode; className?: string }) {
+function Kpi({ label, value, icon: Icon, mesh, tint, to, children, corner, className }: { label: string; value: string; icon: LucideIcon; /** Position in the row: picks the card's mesh gradient (lib/mesh.ts). */ mesh: number; /** The Executive Pastel mesh of a primary card; it replaces the position-based one and gives the card a lighter shadow. */ tint?: KpiTint; to: string; children?: React.ReactNode; /** Shown in the top right corner from `sm` up (it replaces the hover arrow there); on a phone put the same thing in `children`. */ corner?: React.ReactNode; className?: string }) {
   return (
     <Link
       to={to}
       className={cn(
-        '@container group relative flex flex-col gap-2 rounded-xl border p-3 shadow-md transition-shadow duration-150 hover:shadow-lg sm:gap-3 sm:p-4',
-        meshCard(mesh),
+        '@container group relative flex flex-col gap-2 rounded-xl border p-3 transition-shadow duration-150 sm:gap-3 sm:p-4',
+        tint ? 'shadow-sm hover:shadow-md' : 'shadow-md hover:shadow-lg',
+        tint ? kpiMeshCard(tint) : meshCard(mesh),
         className,
       )}
     >
@@ -195,16 +196,16 @@ export function Home() {
       />
 
       {canViewLedger && <section aria-label={t('home.budget')} className={cn('order-1 grid grid-cols-2 gap-3 md:order-none md:gap-6', showPlanned ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
-        <Kpi label={t('home.spent')} value={money(spent)} icon={HandCoins} mesh={0} to="/ledger">
+        <Kpi label={t('home.spent')} value={money(spent)} icon={HandCoins} mesh={0} tint="champagne" to="/ledger">
           {awaiting > 0 && <span className="text-sm text-muted-foreground max-sm:text-xs">{t('home.awaiting', { amount: money(awaiting) })}</span>}
         </Kpi>
-        <Kpi label={t('home.budget')} value={budget ? money(budget) : '—'} icon={Target} mesh={1} to={!budget && can('editProject') ? `/projects/${project.id}/edit` : canViewPhases ? '/phases' : '/'}>
+        <Kpi label={t('home.budget')} value={budget ? money(budget) : '—'} icon={Target} mesh={1} tint="amethyst" to={!budget && can('editProject') ? `/projects/${project.id}/edit` : canViewPhases ? '/phases' : '/'}>
           {!budget && <span className="text-sm text-primary underline underline-offset-4 max-sm:text-xs">{t('home.noBudget')}</span>}
         </Kpi>
-        <Kpi label={t('home.left')} value={left === undefined ? '—' : money(left)} icon={Wallet} mesh={2} to={canViewPhases ? '/phases' : '/'} className={showPlanned ? undefined : 'max-sm:col-span-2'} corner={budget ? usedNote : undefined}>
+        <Kpi label={t('home.left')} value={left === undefined ? '—' : money(left)} icon={Wallet} mesh={2} tint="emerald" to={canViewPhases ? '/phases' : '/'} className={showPlanned ? undefined : 'max-sm:col-span-2'} corner={budget ? usedNote : undefined}>
           {budget ? (
             <>
-              <BudgetBar spent={spent} budget={budget} label={t('home.budgetUsed', { pct: percent(spent, budget) })} className="bg-white dark:bg-white/20" />
+              <BudgetBar spent={spent} budget={budget} label={t('home.budgetUsed', { pct: percent(spent, budget) })} className="bg-white/70 ring-1 ring-[#172033]/25 ring-inset dark:bg-white/20 dark:ring-white/25" />
               {/* The note sits in the card's top right corner when the card is wide enough for it (about 216 px), and under the bar when it is narrow: a phone, or a narrow window. */}
               <span className="@[13.5rem]:hidden">{usedNote}</span>
             </>

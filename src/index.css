@@ -10,9 +10,15 @@
   /* The gap between the screen edge and the app, all round. Also the gap between the sidebar and the page. */
   --page-gap: 0.5rem;
   --background: #ffffff;
-  /* The page behind the cards: a neutral light grey, so white cards lift off it. The top bar, fields and popovers
-     stay on --background (white). Every grey in the app is neutral (red = green = blue), never blue-tinted slate. */
-  --canvas: #f3f4f6;
+  /* The page inside the app is white. The frame around it (the gap between the screen edge, the sidebar and the page) is a soft
+     sky-blue mesh gradient (four radial gradients over #f0f8ff). Every grey in the app is neutral (red = green = blue). */
+  --canvas: #ffffff;
+  --frame:
+    radial-gradient(ellipse at 0% 0%, #bbdfff 0%, transparent 65%),
+    radial-gradient(ellipse at 100% 0%, #d5edff 0%, transparent 65%),
+    radial-gradient(ellipse at 0% 100%, #cdebf5 0%, transparent 70%),
+    radial-gradient(ellipse at 100% 100%, #f0f8ff 0%, transparent 70%),
+    #f0f8ff;
   --foreground: #171717;
   --card: #ffffff;
   --card-foreground: #171717;
@@ -84,6 +90,7 @@
     color-scheme: dark;
     --background: #0a0a0a;
     --canvas: #0a0a0a;
+    --frame: var(--background);
     --foreground: #f5f5f5;
     --card: #141414;
     --card-foreground: #f5f5f5;
@@ -186,7 +193,9 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    background: var(--background);
+    background: var(--frame);
+    /* The gradient fills the window and stays put while the page scrolls, instead of stretching over a long page. */
+    background-attachment: fixed;
     /* No grey flash on a tap: every control has its own pressed state. */
     -webkit-tap-highlight-color: transparent;
     /* Pulling down at the top must not reload the page and throw away a half-filled payment (Android Chrome). The bounce stays. */
@@ -224,7 +233,7 @@
   }
   body {
     @apply text-foreground font-sans antialiased;
-    background: var(--background);
+    background: transparent;
     min-height: 100dvh;
     font-size: 1rem;
     line-height: 1.5;
@@ -232,6 +241,10 @@
   }
   html[lang='ur'] body {
     line-height: 1.9;
+  }
+  /* The sign-in and welcome screens keep a white frame (the sky fades into white), not the grey one of the app. */
+  html:has(.auth-bg) {
+    background: var(--background);
   }
   /* An even gap all round, so the app floats a little in from the screen edges. It is on the root element, not the
      body, because a dialog or drop-down that is open locks the body's scrolling and resets the body's padding. */
@@ -353,6 +366,108 @@
     --info: #bfdbfe;
     border-color: transparent;
     color: #f5f5f5;
+  }
+  /*
+   * Executive Pastel: the three primary KPI cards on Home (Spent, Budget, Budget left). Each sets the four raw colours of its mesh;
+   * .mesh-gradient paints them exactly in light mode (100% of each colour, no white mixed in) and .dark .mesh-card darkens them.
+   * Text, link and status colours come from .mesh-card (deep neutral #172033 and #2a354b, checked on the darkest stop of each mesh).
+   * The border is a 1px translucent hairline that defines the surface without a visible outline.
+   */
+  .kpi-mesh-champagne {
+    --mesh-c1: #f3d9cf;
+    --mesh-c2: #f8e7db;
+    --mesh-c3: #f5e0e5;
+    --mesh-c4: #fff7f2;
+  }
+  .kpi-mesh-amethyst {
+    --mesh-c1: #d9d0ff;
+    --mesh-c2: #e8e2fa;
+    --mesh-c3: #dde3ff;
+    --mesh-c4: #f8f5ff;
+  }
+  .kpi-mesh-emerald {
+    --mesh-c1: #cde9d9;
+    --mesh-c2: #dff2e7;
+    --mesh-c3: #d5ebe8;
+    --mesh-c4: #f4fbf7;
+  }
+  .kpi-mesh-champagne,
+  .kpi-mesh-amethyst,
+  .kpi-mesh-emerald {
+    border-color: rgb(23 32 51 / 0.08);
+  }
+  .dark .kpi-mesh-champagne,
+  .dark .kpi-mesh-amethyst,
+  .dark .kpi-mesh-emerald {
+    border-color: rgb(255 255 255 / 0.1);
+  }
+  /*
+   * Colour tags of the material cards: each material type has one hue, used for its icon tile and its progress bars,
+   * so a card can be told apart at a glance. --mat-bar is the strong colour (bars), --mat-tint a soft background and --mat-ink the
+   * deep colour for text on that tint (4.5:1 or better). Dark mode darkens the tint and lightens the ink.
+   */
+  .mat-cement {
+    --mat-bar: #64748b;
+    --mat-tint: #e8edf3;
+    --mat-ink: #334155;
+  }
+  .mat-bricks {
+    --mat-bar: #ea580c;
+    --mat-tint: #ffe8d9;
+    --mat-ink: #9a3412;
+  }
+  .mat-steel {
+    --mat-bar: #2563eb;
+    --mat-tint: #dbeafe;
+    --mat-ink: #1e40af;
+  }
+  .mat-sand {
+    --mat-bar: #d97706;
+    --mat-tint: #fef3c7;
+    --mat-ink: #854d0e;
+  }
+  .mat-gravel {
+    --mat-bar: #0d9488;
+    --mat-tint: #d5f5ef;
+    --mat-ink: #115e59;
+  }
+  .mat-tiles {
+    --mat-bar: #7c3aed;
+    --mat-tint: #ede9fe;
+    --mat-ink: #5b21b6;
+  }
+  .mat-plumbing {
+    --mat-bar: #0891b2;
+    --mat-tint: #cffafe;
+    --mat-ink: #155e75;
+  }
+  .mat-miscellaneous {
+    --mat-bar: #db2777;
+    --mat-tint: #fce7f3;
+    --mat-ink: #9d174d;
+  }
+  .dark .mat-cement,
+  .dark .mat-bricks,
+  .dark .mat-steel,
+  .dark .mat-sand,
+  .dark .mat-gravel,
+  .dark .mat-tiles,
+  .dark .mat-plumbing,
+  .dark .mat-miscellaneous {
+    --mat-tint: color-mix(in oklab, var(--mat-bar) 24%, #141414);
+    --mat-ink: color-mix(in oklab, var(--mat-bar) 45%, white);
+  }
+  .mat-tile {
+    background: var(--mat-tint);
+    color: var(--mat-ink);
+  }
+  .mat-card {
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 150ms, transform 150ms;
+  }
+  .mat-card:hover {
+    box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--mat-bar) 45%, transparent);
   }
   /*
    * The icon tile inside a mesh card, as liquid glass: a frosted, translucent surface that blurs and brightens the gradient behind it,

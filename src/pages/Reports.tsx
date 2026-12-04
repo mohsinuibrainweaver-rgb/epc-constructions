@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChartColumn, Download } from 'lucide-react'
+import { ChartColumn, Download, Layers3, Tags, Users } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { EmptyState, PageHeader } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -24,7 +24,7 @@ interface Row {
 /** On a phone a long list shows its top rows and a button for the rest (the list is already sorted by amount); from `sm` up every row shows. */
 const PHONE_ROWS = 5
 
-function Breakdown({ title, rows }: { title: string; rows: Row[] }) {
+function Breakdown({ title, rows, wide }: { title: string; rows: Row[]; wide?: boolean }) {
   const { t } = useApp()
   const [all, setAll] = useState(false)
   const max = Math.max(1, ...rows.map((r) => r.amount))
@@ -32,17 +32,17 @@ function Breakdown({ title, rows }: { title: string; rows: Row[] }) {
   const extra = rows.length - PHONE_ROWS
   const listId = `bd-${title.replace(/\W+/g, '-')}`
   return (
-    <Card className="h-full gap-3 p-4 sm:gap-4">
-      <div className="flex items-center justify-between gap-3">
+    <Card className="h-full gap-4 p-4">
+      <div className="-mx-4 -mt-4 flex items-center justify-between gap-3 border-b p-4">
         <h2 className="text-base font-semibold sm:text-lg">{title}</h2>
         <strong className="tabular">{money(total)}</strong>
       </div>
       {rows.length === 0 ? (
         <p className="text-muted-foreground">{t('reports.noData')}</p>
       ) : (
-        <ul id={listId} className="grid gap-2.5 sm:gap-3">
+        <ul id={listId} className={cn('grid gap-2.5 sm:gap-3', wide && 'md:grid-cols-2 md:gap-x-10 md:gap-y-3')}>
           {rows.map((r, i) => (
-            <li key={r.label} className={cn('grid gap-1 sm:gap-1.5', !all && i >= PHONE_ROWS && 'max-sm:hidden')}>
+            <li key={r.label} className={cn('grid gap-1 sm:gap-1.5', 'md:border-b md:pb-3', wide ? 'md:[&:nth-last-child(-n+2)]:border-b-0 md:[&:nth-last-child(-n+2)]:pb-0' : 'md:last:border-b-0 md:last:pb-0', !all && i >= PHONE_ROWS && 'max-sm:hidden')}>
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{r.label}</span>
                 <span className="tabular whitespace-nowrap">{money(r.amount)}</span>
@@ -95,6 +95,10 @@ export function Reports() {
     { value: 'materials', label: t('reports.tabMaterials') },
   ]
   const [view, setView] = useState<View>('phase')
+  // From `sm` up, phase, vendor and category share one full-width card chosen by tabs.
+  type Group = 'phase' | 'vendor' | 'category'
+  const [groupTab, setGroupTab] = useState<Group>('phase')
+  const groupOnly = (v: Group) => cn(only(v), groupTab !== v && 'sm:hidden print:block', 'md:col-span-2')
   // The tab highlight moves at once; the report below fades out, then the next one fades in, so the card does not jump in height.
   const [shown, setShown] = useState<View>(view)
   const [fading, setFading] = useState(false)
@@ -155,21 +159,30 @@ export function Reports() {
         <>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-2 md:gap-6">
             {trend.length > 0 && (
-              <div className="min-w-0">
+              <div className="min-w-0 md:col-span-2">
                 <TrendChart points={trend} budget={project?.budget} />
               </div>
             )}
             <div className="min-w-0 sm:hidden">
               <ViewTabs oneLine label={t('reports.title')} value={view} onValueChange={(v) => setView(v as View)} tabs={views} />
             </div>
-            <div className={only('phase')}>
-              <Breakdown title={t('reports.byPhase')} rows={data.phase} />
+            <div className="min-w-0 max-sm:hidden md:col-span-2 print:hidden">
+              <ViewTabs label={t('reports.title')} value={groupTab} onValueChange={(v) => setGroupTab(v as Group)} size="default"
+                tabs={[
+                  { value: 'phase', label: <span className="inline-flex items-center gap-2"><Layers3 aria-hidden="true" />{t('reports.tabPhase')}</span> },
+                  { value: 'vendor', label: <span className="inline-flex items-center gap-2"><Users aria-hidden="true" />{t('reports.tabVendor')}</span> },
+                  { value: 'category', label: <span className="inline-flex items-center gap-2"><Tags aria-hidden="true" />{t('reports.tabCategory')}</span> },
+                ]}
+              />
             </div>
-            <div className={only('vendor')}>
-              <Breakdown title={t('reports.byVendor')} rows={data.vendor} />
+            <div className={groupOnly('phase')}>
+              <Breakdown wide title={t('reports.byPhase')} rows={data.phase} />
             </div>
-            <div className={only('category')}>
-              <Breakdown title={t('reports.byCategory')} rows={data.category} />
+            <div className={groupOnly('vendor')}>
+              <Breakdown wide title={t('reports.byVendor')} rows={data.vendor} />
+            </div>
+            <div className={groupOnly('category')}>
+              <Breakdown wide title={t('reports.byCategory')} rows={data.category} />
             </div>
             <div className={only('month')}>
               <Breakdown title={t('reports.byMonth')} rows={data.month} />

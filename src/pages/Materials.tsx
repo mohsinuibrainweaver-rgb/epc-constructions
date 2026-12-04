@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Boxes, CalendarDays, Pencil, Plus, ReceiptText, Trash2 } from 'lucide-react'
+import { Anvil, BrickWall, Boxes, CalendarDays, ChevronRight, Droplets, Grid2x2, Mountain, Package, Pencil, Plus, ReceiptText, Shapes, Trash2, Waves, type LucideIcon } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { CardHeading } from '@/components/CardHeading'
 import { Dialog, EmptyState, Field, PageHeader } from '@/components/common'
@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { deleteMaterialUsage, saveMaterialUsage } from '@/db/actions'
 import { useMaterialUsage, usePayments, usePhases } from '@/db/hooks'
-import type { MaterialUsage } from '@/db/types'
+import type { MaterialType, MaterialUsage } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { formatDate, money, todayISO } from '@/lib/format'
 import { itemKey, materialSummaries, num, parseDecimal, stockRows, type MaterialSummary, type StockRow } from '@/lib/materials'
@@ -106,28 +106,66 @@ function InventoryLine({ row, showName }: { row: StockRow; showName: boolean }) 
   )
 }
 
-function MaterialTypeCard({ summary, onDetails }: { summary: MaterialSummary; onDetails: () => void }) {
+/** One colour and one icon per material type (the colours live in src/index.css as `mat-*`), so a card is told apart at a glance. */
+const TYPE_LOOK: Record<MaterialType, { icon: LucideIcon; tag: string }> = {
+  cement: { icon: Package, tag: 'mat-cement' },
+  bricks: { icon: BrickWall, tag: 'mat-bricks' },
+  steel: { icon: Anvil, tag: 'mat-steel' },
+  sand: { icon: Waves, tag: 'mat-sand' },
+  gravel: { icon: Mountain, tag: 'mat-gravel' },
+  tiles: { icon: Grid2x2, tag: 'mat-tiles' },
+  plumbing: { icon: Droplets, tag: 'mat-plumbing' },
+  miscellaneous: { icon: Shapes, tag: 'mat-miscellaneous' },
+}
+
+function MaterialTypeCard({ summary, share, onDetails }: { summary: MaterialSummary; /** This type's part of all material spending, in percent. */ share: number; onDetails: () => void }) {
   const { t } = useApp()
+  const { icon: Icon, tag } = TYPE_LOOK[summary.type]
+  const name = t(`materialType.${summary.type}` as Key)
   const hasCost = summary.spent > 0
   const trackedCost = summary.inventory.reduce((sum, row) => sum + row.spent, 0)
   const usedCost = summary.inventory.reduce((sum, row) => sum + Math.min(row.used, row.quantity) * row.average, 0)
   const utilization = trackedCost > 0 ? Math.round((usedCost / trackedCost) * 100) : 0
+  const tracked = summary.inventory.length > 0
+  // A plain word for where the stock stands, as a small tag: nothing used, some used, or all of it.
+  const status = utilization >= 100 ? { text: t('materials.fullyUsed'), cls: 'bg-success-soft text-success' } : utilization > 0 ? { text: t('materials.inUse'), cls: 'bg-info-soft text-info' } : { text: t('materials.notUsedYet'), cls: 'bg-muted text-muted-foreground' }
   return (
-    <Card className="h-full gap-3 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="font-semibold">{t(`materialType.${summary.type}` as Key)}</h2>
-        <span className="text-end"><span className="block text-xs text-muted-foreground">{t('materials.cost')}</span><strong className="tabular whitespace-nowrap">{money(summary.spent)}</strong></span>
-      </div>
-      {hasCost ? (
-        <div className="grid gap-2 rounded-lg bg-muted/35 px-3 py-2.5 text-sm">
-          <div className="flex items-center justify-between gap-3"><span className="text-muted-foreground">{t('materials.recordedItems')}</span><strong className="tabular">{summary.items.length}</strong></div>
-          <div className="flex items-center justify-between gap-3"><span className="text-muted-foreground">{t('materials.quantityTracked')}</span><strong className="tabular">{summary.inventory.length}</strong></div>
-          {summary.inventory.length > 0 && <div className="grid gap-1.5 pt-1"><div className="flex justify-between gap-3 text-xs"><span>{t('materials.utilized')}</span><strong className="tabular">{utilization}%</strong></div><Progress value={Math.min(100, utilization)} className="h-1.5" /></div>}
+    <Card className={cn('mat-card h-full gap-4 p-4', tag, !hasCost && 'opacity-80')}>
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="mat-tile grid size-12 shrink-0 place-items-center rounded-xl"><Icon className="size-6" strokeWidth={1.75} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold [overflow-wrap:anywhere]">{name}</h2>
+          {hasCost ? <p className="text-xs text-muted-foreground">{summary.items.length === 1 ? t('materials.itemOne') : t('materials.itemsCount', { count: summary.items.length })}{tracked ? ` · ${t('materials.quantityTracked')}: ${summary.inventory.length}` : ''}</p> : <p className="text-xs text-muted-foreground">{t('materials.noPurchases')}</p>}
         </div>
-      ) : (
-        <p className="rounded-lg bg-muted/35 px-3 py-2 text-sm text-muted-foreground">{t('materials.noPurchases')}</p>
+        {hasCost && tracked && <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold', status.cls)}>{status.text}</span>}
+      </div>
+      {hasCost && (
+        <>
+          <div>
+            <span className="block text-xs text-muted-foreground">{t('materials.cost')}</span>
+            <strong className="tabular text-2xl font-extrabold whitespace-nowrap">{money(summary.spent)}</strong>
+          </div>
+          <div className="grid gap-2">
+            <div className="flex items-baseline justify-between gap-3 text-xs"><span className="text-muted-foreground">{t('materials.shareOfSpend', { pct: share })}</span></div>
+            <div role="progressbar" aria-label={t('materials.shareOfSpend', { pct: share })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-[var(--mat-bar)]" style={{ width: `${share}%` }} />
+            </div>
+          </div>
+          {!tracked && <p className="rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">{t('materials.trackHint')}</p>}
+          {tracked && (
+            <div className="mat-tile grid gap-1.5 rounded-lg px-3 py-2.5">
+              <div className="flex justify-between gap-3 text-sm font-medium"><span>{t('materials.utilized')}</span><strong className="tabular">{utilization}%</strong></div>
+              <div role="progressbar" aria-label={t('materials.utilized')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, utilization)} className="h-2 overflow-hidden rounded-full bg-white/70 ring-1 ring-inset ring-black/10 dark:bg-black/30 dark:ring-white/15">
+                <div className="h-full rounded-full bg-[var(--mat-bar)] transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${Math.min(100, utilization)}%` }} />
+              </div>
+            </div>
+          )}
+        </>
       )}
-      <Button type="button" variant="outline" className="mt-auto w-full" onClick={onDetails} disabled={!hasCost}>{t('materials.viewDetails')}</Button>
+      <Button type="button" variant="outline" className="group/btn mt-auto w-full" onClick={onDetails} disabled={!hasCost}>
+        {t('materials.viewDetails')}
+        <ChevronRight aria-hidden="true" className="transition-transform group-hover/btn:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/btn:-translate-x-0.5 motion-reduce:transition-none" />
+      </Button>
     </Card>
   )
 }
@@ -182,7 +220,7 @@ export function Materials() {
         <Card className="gap-1 p-4"><span className="text-sm text-muted-foreground">{t('materials.usedCost')}</span><strong className="tabular text-xl">{money(usedCost)}</strong></Card>
         <Card className="col-span-2 justify-center p-4 sm:col-span-1"><strong className="tabular text-xl">{t('materials.typesUsedCount', { count: activeTypes, total: summaries.length })}</strong></Card>
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{summaries.map((summary) => <MaterialTypeCard key={summary.type} summary={summary} onDetails={() => setDetails(summary)} />)}</div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{summaries.map((summary) => <MaterialTypeCard key={summary.type} summary={summary} share={totalCost > 0 ? Math.round((summary.spent / totalCost) * 100) : 0} onDetails={() => setDetails(summary)} />)}</div>
       {totalCost === 0 && <Card><EmptyState icon={Boxes} title={t('materials.empty')} body={t('materials.emptyBody')} action={canRecord ? <Button asChild><Link to="/add?category=material"><Plus aria-hidden="true" />{t('materials.addPurchase')}</Link></Button> : undefined} /></Card>}
       {totalCost > 0 && (
           <Card className="gap-0 overflow-hidden py-0">

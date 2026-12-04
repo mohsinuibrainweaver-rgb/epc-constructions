@@ -9,3 +9,7 @@ export const meshCard = (index: number): string => `mesh-card mesh-gradient mesh
 
 /** The icon tile inside such a card. */
 export const MESH_TILE = 'mesh-tile'
+
+/** The Executive Pastel meshes of the three primary KPI cards on Home (colours in src/index.css, `kpi-mesh-*`). */
+export type KpiTint = 'champagne' | 'amethyst' | 'emerald'
+export const kpiMeshCard = (tint: KpiTint): string => `mesh-card mesh-gradient kpi-mesh-${tint}`
