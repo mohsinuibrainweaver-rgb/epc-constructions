@@ -113,15 +113,15 @@ function FormSection({ icon, title, children }: { icon: ElementType; title: stri
 function PaymentSummary({ amount, rows }: { amount: number; rows: [string, string][] }) {
   const { t } = useApp()
   return (
-    <aside aria-labelledby="pay-summary" className="grid min-w-0 gap-3 rounded-xl border bg-card p-4">
+    <aside aria-labelledby="pay-summary" className="grid min-w-0 overflow-hidden gap-3 rounded-xl border bg-card p-4">
       <h2 id="pay-summary" className="flex items-center gap-2.5 text-base font-semibold">
         <IconTile icon={ReceiptText} />
         {t('pay.summary')}
       </h2>
       <p className="tabular text-3xl font-extrabold break-words">{money(amount)}</p>
-      <dl className="grid gap-2 border-t pt-3 text-sm">
+      <dl className="grid w-full min-w-0 gap-2 overflow-hidden border-t pt-3 text-sm">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-3">
+          <div key={label} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-3">
             <dt className="shrink-0 text-muted-foreground">{label}</dt>
             <dd className="min-w-0 truncate text-end font-semibold">{value || '—'}</dd>
           </div>

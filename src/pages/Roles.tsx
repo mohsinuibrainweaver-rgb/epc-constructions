@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ChevronRight, ShieldCheck, UserPlus, UserRound, UsersRound } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ShieldCheck, UserMinus, UserPlus, UserRound, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useApp } from '@/app/AppContext'
 import { EmptyState, PageHeader } from '@/components/common'
 import { PermissionEditor } from '@/components/PermissionEditor'
+import { useToast } from '@/components/Toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,11 +18,14 @@ interface Member { user_id: string; email: string | null; display_name: string |
 /** Individual project-member permissions. The project owner always bypasses these rows. */
 export function Roles() {
   const { project, isOwner, t } = useApp()
+  const toast = useToast()
   const [members, setMembers] = useState<Member[]>([])
   const [selected, setSelected] = useState('')
   const [values, setValues] = useState<Record<string, PermissionMap>>({})
   const [mobileOpen, setMobileOpen] = useState(false)
   const [busy, setBusy] = useState<Action>()
+  const [removeConfirm, setRemoveConfirm] = useState(false)
+  const [removeBusy, setRemoveBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -62,6 +66,35 @@ export function Roles() {
     }
     const accountId = (await db.settings.get('account.userId'))?.value
     if (accountId === selected) await db.settings.put({ key: `member.permissions.${project.id}`, value: nextForMember })
+  }
+
+  const removeMember = async (member: Member) => {
+    if (!project || !supabase || member.user_id === project.ownerId) return
+    setRemoveBusy(true)
+    setError('')
+    const { error: removeError } = await supabase
+      .from('project_members')
+      .delete()
+      .eq('project_id', project.id)
+      .eq('user_id', member.user_id)
+    setRemoveBusy(false)
+    if (removeError) {
+      setError(removeError.message)
+      return
+    }
+
+    const remaining = members.filter((item) => item.user_id !== member.user_id)
+    const nextSelected = remaining.find((item) => item.user_id !== project.ownerId)?.user_id || remaining[0]?.user_id || ''
+    setMembers(remaining)
+    setValues((current) => {
+      const next = { ...current }
+      delete next[member.user_id]
+      return next
+    })
+    setSelected(nextSelected)
+    setRemoveConfirm(false)
+    setMobileOpen(false)
+    toast.show({ kind: 'success', message: t('people.removed') })
   }
 
   if (!project || !isOwner()) return null
@@ -107,7 +140,7 @@ export function Roles() {
                     const secondary = member.display_name && member.email ? member.email : owner ? t('roles.fullAccess') : t('roles.customAccess')
                     return (
                       <li key={member.user_id}>
-                        <button type="button" onClick={() => { setSelected(member.user_id); setMobileOpen(true) }}
+                        <button type="button" onClick={() => { setSelected(member.user_id); setRemoveConfirm(false); setMobileOpen(true) }}
                           className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-control border bg-card p-3 text-start shadow-sm transition-colors hover:bg-muted/60 active:bg-muted">
                           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-foreground">
                             {owner ? <ShieldCheck className="size-5" /> : <UserRound className="size-5" />}
@@ -130,7 +163,7 @@ export function Roles() {
                     <ArrowLeft aria-hidden="true" className="rtl:rotate-180" />
                     {t('roles.members')}
                 </Button>
-                <div className="flex items-center gap-3 rounded-control border bg-card p-3 shadow-sm">
+                <div className="flex flex-wrap items-center gap-3 rounded-control border bg-card p-3 shadow-sm">
                   <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-control bg-muted text-foreground">
                     {selectedMember.user_id === project.ownerId ? <ShieldCheck className="size-5" /> : <UserRound className="size-5" />}
                   </span>
@@ -140,7 +173,23 @@ export function Roles() {
                       {selectedMember.user_id === project.ownerId ? t('roles.ownerFull') : selectedMember.email || t('roles.customAccess')}
                     </p>
                   </div>
-                  <Badge variant="neutral">{selectedMember.user_id === project.ownerId ? t('people.owner') : t('roles.customAccess')}</Badge>
+                  {selectedMember.user_id === project.ownerId ? (
+                    <Badge variant="neutral">{t('people.owner')}</Badge>
+                  ) : removeConfirm ? (
+                    <div className="flex items-center gap-2">
+                      <Button size="sm" variant="destructive" disabled={removeBusy} onClick={() => void removeMember(selectedMember)}>
+                        {t('people.removeSure')}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={removeBusy} onClick={() => setRemoveConfirm(false)}>
+                        {t('common.cancel')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => setRemoveConfirm(true)}>
+                      <UserMinus aria-hidden="true" />
+                      {t('people.removeMember')}
+                    </Button>
+                  )}
                 </div>
                 <div className="flex items-end justify-between gap-3 px-0.5">
                   <div>
@@ -158,7 +207,7 @@ export function Roles() {
             ) : null}
           </div>
 
-          <Tabs value={selected} onValueChange={setSelected} className="hidden gap-2.5 md:grid md:h-full md:min-h-0 md:grid-cols-[15rem_minmax(0,1fr)] md:items-start md:gap-4">
+          <Tabs value={selected} onValueChange={(value) => { setSelected(value); setRemoveConfirm(false) }} className="hidden gap-2.5 md:grid md:h-full md:min-h-0 md:grid-cols-[15rem_minmax(0,1fr)] md:items-start md:gap-4">
           <aside className="min-w-0 md:z-10 md:self-start md:overflow-hidden md:rounded-control md:border md:bg-card md:shadow-sm">
             <div className="hidden items-center gap-3 border-b px-4 py-3.5 md:flex">
               <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-control bg-muted text-foreground">
@@ -201,6 +250,21 @@ export function Roles() {
                       <h2 className="truncate text-lg font-semibold">{label(member)}</h2>
                       <p className="text-sm text-muted-foreground">{owner ? t('roles.ownerFull') : t('roles.chooseExact')}</p>
                     </div>
+                    {!owner && (removeConfirm ? (
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button size="sm" variant="destructive" disabled={removeBusy} onClick={() => void removeMember(member)}>
+                          {t('people.removeSure')}
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={removeBusy} onClick={() => setRemoveConfirm(false)}>
+                          {t('common.cancel')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button size="sm" variant="outline" className="shrink-0" onClick={() => setRemoveConfirm(true)}>
+                        <UserMinus aria-hidden="true" />
+                        {t('people.removeMember')}
+                      </Button>
+                    ))}
                   </div>
                   <div className="pt-0 sm:px-5 sm:pb-5 md:overflow-y-auto md:px-6 md:pb-6 md:[scrollbar-color:color-mix(in_oklab,var(--foreground)_25%,transparent)_transparent] md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:rounded-full md:[&::-webkit-scrollbar-thumb]:bg-foreground/20 md:[&::-webkit-scrollbar-track]:bg-transparent">
                     <PermissionEditor compact neutral mobileDense values={values[member.user_id] ?? EMPTY_PERMISSIONS} disabled={owner ? true : busy}
