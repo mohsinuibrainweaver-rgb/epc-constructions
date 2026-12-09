@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { FileText, FolderOpen, Images, Loader2, Mic, Plus, ReceiptText, SearchX } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, FileText, FolderOpen, Images, ListFilter, Loader2, Mic, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { Dialog, EmptyState, PageHeader } from '@/components/common'
 import { FileDialog } from '@/components/FileDialog'
@@ -24,15 +24,108 @@ import { ensureAttachmentBlob, ensureFileBlob } from '@/sync/engine'
 
 type DeleteTarget = { id: string; title: string; recordType: 'projectFile' | 'attachment' }
 
-function PhotoTile({ file, onOpen }: { file: ProjectFile; onOpen: () => void }) {
-  const { blob } = useFileBlob(file)
-  const url = useObjectUrl(blob)
+const targetKey = (target: DeleteTarget) => `${target.recordType}:${target.id}`
+
+function SelectableFileButton({
+  selecting,
+  selected,
+  onOpen,
+  onSelect,
+  className,
+  children,
+}: {
+  selecting: boolean
+  selected: boolean
+  onOpen: () => void
+  onSelect: () => void
+  className: string
+  children: ReactNode
+}) {
+  const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pointerStart = useRef<{ x: number; y: number } | undefined>(undefined)
+  const suppressClick = useRef(false)
+  const longPressed = useRef(false)
+
+  const clearOpen = () => {
+    if (openTimer.current) clearTimeout(openTimer.current)
+    openTimer.current = undefined
+  }
+  const clearHold = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current)
+    holdTimer.current = undefined
+  }
+
+  useEffect(() => () => {
+    clearOpen()
+    clearHold()
+  }, [])
+
   return (
     <button
       type="button"
-      onClick={onOpen}
-      className="group grid min-w-0 gap-1.5 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      data-file-selectable
+      aria-pressed={selecting ? selected : undefined}
+      onClick={(event) => {
+        if (suppressClick.current) {
+          suppressClick.current = false
+          return
+        }
+        if (selecting) {
+          onSelect()
+          return
+        }
+        if (event.detail > 1) {
+          clearOpen()
+          onSelect()
+          return
+        }
+        clearOpen()
+        openTimer.current = setTimeout(onOpen, 220)
+      }}
+      onDoubleClick={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' || selecting) return
+        pointerStart.current = { x: event.clientX, y: event.clientY }
+        longPressed.current = false
+        clearHold()
+        holdTimer.current = setTimeout(() => {
+          longPressed.current = true
+          suppressClick.current = true
+          onSelect()
+        }, 550)
+      }}
+      onPointerMove={(event) => {
+        const start = pointerStart.current
+        if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 10) return
+        clearHold()
+      }}
+      onPointerUp={clearHold}
+      onPointerCancel={clearHold}
+      onContextMenu={(event) => {
+        if (longPressed.current) event.preventDefault()
+      }}
+      className={`${className} ${selected ? 'ring-2 ring-primary ring-offset-2' : ''}`}
     >
+      {children}
+      {selecting && (
+        <span
+          aria-hidden="true"
+          className={`absolute end-2 top-2 z-20 grid size-6 place-items-center rounded-full border-2 shadow-sm ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-white bg-black/45 text-transparent'}`}
+        >
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
+      )}
+    </button>
+  )
+}
+
+function PhotoTile({ file, onOpen, onSelect, selecting, selected }: { file: ProjectFile; onOpen: () => void; onSelect: () => void; selecting: boolean; selected: boolean }) {
+  const { blob } = useFileBlob(file)
+  const url = useObjectUrl(blob)
+  return (
+    <SelectableFileButton selecting={selecting} selected={selected} onOpen={onOpen} onSelect={onSelect}
+      className="group relative grid min-w-0 gap-1.5 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
       <span className="relative block aspect-square overflow-hidden rounded-xl border bg-muted">
         {url ? (
           <MediaPreview url={url} blob={blob} className="transition-transform group-hover:scale-105" />
@@ -41,12 +134,12 @@ function PhotoTile({ file, onOpen }: { file: ProjectFile; onOpen: () => void }) 
         )}
       </span>
       <span className="truncate text-sm font-semibold">{file.title}</span>
-    </button>
+    </SelectableFileButton>
   )
 }
 
 /** A receipt photo attached to a payment: the picture, a "Receipt" tag, and what it was for. */
-function ReceiptTile({ attachment, payment, onOpen }: { attachment: Attachment; payment: Payment; onOpen: () => void }) {
+function ReceiptTile({ attachment, payment, onOpen, onSelect, selecting, selected }: { attachment: Attachment; payment: Payment; onOpen: () => void; onSelect: () => void; selecting: boolean; selected: boolean }) {
   const { t } = useApp()
   // A receipt another phone uploaded is downloaded the first time it is shown.
   const [fetched, setFetched] = useState<Blob>()
@@ -56,11 +149,8 @@ function ReceiptTile({ attachment, payment, onOpen }: { attachment: Attachment; 
   const blob = attachment.blob ?? fetched
   const url = useObjectUrl(blob)
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group grid min-w-0 gap-1.5 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-    >
+    <SelectableFileButton selecting={selecting} selected={selected} onOpen={onOpen} onSelect={onSelect}
+      className="group relative grid min-w-0 gap-1.5 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
       <span className="relative block aspect-square overflow-hidden rounded-xl border bg-muted">
         {url ? (
           <MediaPreview url={url} blob={blob} className="transition-transform group-hover:scale-105" />
@@ -76,7 +166,7 @@ function ReceiptTile({ attachment, payment, onOpen }: { attachment: Attachment; 
         <span className="truncate text-sm font-semibold">{payment.purpose}</span>
         <span className="tabular truncate text-xs text-muted-foreground">{money(payment.amount)}</span>
       </span>
-    </button>
+    </SelectableFileButton>
   )
 }
 
@@ -96,7 +186,10 @@ export function Files() {
   const [viewing, setViewing] = useState<ProjectFile | undefined>()
   const [viewingReceipt, setViewingReceipt] = useState<{ attachment: Attachment; payment: Payment } | undefined>()
   const [editing, setEditing] = useState<ProjectFile | undefined>()
-  const [deleting, setDeleting] = useState<DeleteTarget | undefined>()
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selectedTargets, setSelectedTargets] = useState<Record<string, DeleteTarget>>({})
+  const [deleting, setDeleting] = useState<DeleteTarget[]>([])
   const [adding, setAdding] = useState(false)
 
   const phaseLabel = useMemo(() => new Map(phases.map((p) => [p.id, phaseName(p)])), [phases, phaseName])
@@ -139,6 +232,7 @@ export function Files() {
   const hasBoth = items.some((i) => i.kind === 'receipt') && items.some((i) => i.kind === 'progress')
   /** The second dropdown (photos from the site or receipts, or the kind of document) only exists sometimes. */
   const hasSecondFilter = (kind === 'photo' && hasBoth) || kind === 'document'
+  const activeFilterCount = Number(Boolean(phase)) + Number(Boolean(kind === 'photo' ? source : docType))
 
   /** Pictures grouped by the day they were taken (a receipt: the day of its payment), newest day first. */
   const byDay = useMemo(() => {
@@ -147,71 +241,144 @@ export function Files() {
     return [...m.entries()]
   }, [photoRows])
 
-  const remove = async (target: DeleteTarget) => {
-    setDeleting(undefined)
+  const toggleTarget = (target: DeleteTarget) => {
+    setSelecting(true)
+    setSelectedTargets((current) => {
+      const key = targetKey(target)
+      const next = { ...current }
+      if (next[key]) delete next[key]
+      else next[key] = target
+      return next
+    })
+  }
+
+  const clearSelection = () => {
+    setSelecting(false)
+    setSelectedTargets({})
+  }
+
+  useEffect(() => {
+    if (!selecting) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setSelecting(false)
+      setSelectedTargets({})
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('[data-file-selectable], [data-file-selection-control], [role="dialog"]')) return
+      setSelecting(false)
+      setSelectedTargets({})
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [selecting])
+
+  const remove = async (targets: DeleteTarget[]) => {
+    if (!targets.length) return
+    setDeleting([])
     setViewing(undefined)
-    if (viewingReceipt?.attachment.id === target.id) setViewingReceipt(undefined)
-    if (viewingMediaId === target.id && galleryFiles.length <= 1) setViewingMediaId(undefined)
-    if (target.recordType === 'attachment') await deleteAttachment(target.id)
-    else await deleteFile(target.id)
+    setViewingReceipt(undefined)
+    setViewingMediaId(undefined)
+    clearSelection()
+    await Promise.all(targets.map((target) => target.recordType === 'attachment' ? deleteAttachment(target.id) : deleteFile(target.id)))
     toast.show({
       kind: 'info',
-      message: t('files.deleted'),
+      message: targets.length === 1 ? t('files.deleted') : t('files.deletedCount', { count: targets.length }),
       actionLabel: t('common.undo'),
-      onAction: () => void (target.recordType === 'attachment' ? restoreAttachment(target.id) : restoreFile(target.id)),
+      onAction: () => void Promise.all(targets.map((target) => target.recordType === 'attachment' ? restoreAttachment(target.id) : restoreFile(target.id))),
     })
   }
 
   // The viewer shows the latest version of the row, so an edit is visible straight away.
   const current = viewing ? files.find((f) => f.id === viewing.id) ?? viewing : undefined
+  const selectedList = Object.values(selectedTargets)
 
   return (
     <>
       <PageHeader
         title={t('nav.files')}
         actions={
-          can('manageFiles') ? <Button variant="secondary" onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('files.add')}</Button> : undefined
+          can('manageFiles') ? selecting ? (
+            <>
+              <Button data-file-selection-control variant="outline" onClick={clearSelection}>{t('common.cancel')}</Button>
+              <Button data-file-selection-control variant="destructive" disabled={selectedList.length === 0} onClick={() => setDeleting(selectedList)}>
+                <Trash2 aria-hidden="true" />
+                {t('files.deleteSelected', { count: selectedList.length })}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('files.add')}</Button>
+              <Button variant="outline" onClick={() => setSelecting(true)}><Trash2 aria-hidden="true" />{t('files.deleteFiles')}</Button>
+            </>
+          ) : undefined
         }
       />
 
       <div>
-        <div className="grid min-w-0 grid-cols-2 items-center gap-3 max-sm:gap-2.5 sm:grid-cols-[auto_1fr_1fr]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 sm:grid-cols-[auto_1fr_1fr] sm:gap-3">
           <ViewTabs
             size="default"
-            className="max-sm:col-span-2"
+            className="min-w-0 max-sm:w-full"
             label={t('files.kind')}
             value={kind}
-            onValueChange={(v) => setKind(v as FileKind)}
+            onValueChange={(v) => { clearSelection(); setKind(v as FileKind) }}
             tabs={[
               { value: 'photo', label: `${t('files.photos')} (${photoCount})` },
               { value: 'document', label: `${t('files.documents')} (${docCount})` },
             ]}
           />
-          <Dropdown className={hasSecondFilter ? undefined : 'max-sm:col-span-2'} aria-label={t('files.phase')} value={phase} onChange={(e) => setPhase(e.target.value)}>
-            <option value="">{t('files.allPhases')}</option>
-            {phases.map((p) => (
-              <option key={p.id} value={p.id}>
-                {phaseName(p)}
-              </option>
-            ))}
-          </Dropdown>
-          {kind === 'photo' && hasBoth && (
-            <Dropdown aria-label={t('files.source')} value={source} onChange={(e) => setSource(e.target.value as '' | 'progress' | 'receipt')}>
-              <option value="">{t('files.srcAll')}</option>
-              <option value="progress">{t('files.srcProgress')}</option>
-              <option value="receipt">{t('files.srcReceipts')}</option>
-            </Dropdown>
-          )}
-          {kind === 'document' && (
-            <Dropdown aria-label={t('files.docType')} value={docType} onChange={(e) => setDocType(e.target.value as '' | DocType)}>
-              <option value="">{t('files.allTypes')}</option>
-              {DOC_TYPES.map((d) => (
-                <option key={d} value={d}>
-                  {t(`ftype.${d}` as Key)}
+          <Button
+            type="button"
+            variant={mobileFiltersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
+            size="icon"
+            className="relative sm:hidden"
+            aria-label={t('files.filters')}
+            aria-expanded={mobileFiltersOpen}
+            aria-controls="file-filters"
+            onClick={() => setMobileFiltersOpen((open) => !open)}
+          >
+            <ListFilter aria-hidden="true" />
+            {activeFilterCount > 0 && (
+              <span className="absolute -end-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
+          <div id="file-filters" className={`${mobileFiltersOpen ? 'grid' : 'hidden'} col-span-2 grid-cols-2 gap-2.5 sm:contents`}>
+            <Dropdown className={hasSecondFilter ? undefined : 'max-sm:col-span-2'} aria-label={t('files.phase')} value={phase} onChange={(e) => setPhase(e.target.value)}>
+              <option value="">{t('files.allPhases')}</option>
+              {phases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {phaseName(p)}
                 </option>
               ))}
             </Dropdown>
-          )}
+            {kind === 'photo' && hasBoth && (
+              <Dropdown aria-label={t('files.source')} value={source} onChange={(e) => setSource(e.target.value as '' | 'progress' | 'receipt')}>
+                <option value="">{t('files.srcAll')}</option>
+                <option value="progress">{t('files.srcProgress')}</option>
+                <option value="receipt">{t('files.srcReceipts')}</option>
+              </Dropdown>
+            )}
+            {kind === 'document' && (
+              <Dropdown aria-label={t('files.docType')} value={docType} onChange={(e) => setDocType(e.target.value as '' | DocType)}>
+                <option value="">{t('files.allTypes')}</option>
+                {DOC_TYPES.map((d) => (
+                  <option key={d} value={d}>
+                    {t(`ftype.${d}` as Key)}
+                  </option>
+                ))}
+              </Dropdown>
+            )}
+          </div>
         </div>
       </div>
 
@@ -249,15 +416,21 @@ export function Files() {
             <section key={day} aria-label={formatDate(day, lang)} className="grid gap-3">
               <h2 className="text-lg font-semibold">{formatDate(day, lang)}</h2>
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {list.map((i) => (
-                  <li key={i.id} className="min-w-0">
-                    {i.kind === 'progress' ? (
-                      <PhotoTile file={i.file} onOpen={() => setViewingMediaId(i.id)} />
-                    ) : (
-                      <ReceiptTile attachment={i.attachment} payment={i.payment} onOpen={() => setViewingMediaId(i.id)} />
-                    )}
-                  </li>
-                ))}
+                {list.map((i) => {
+                  const target: DeleteTarget = i.kind === 'progress'
+                    ? { id: i.file.id, title: i.file.title, recordType: 'projectFile' }
+                    : { id: i.attachment.id, title: i.payment.purpose, recordType: 'attachment' }
+                  const selected = Boolean(selectedTargets[targetKey(target)])
+                  return (
+                    <li key={i.id} className="min-w-0">
+                      {i.kind === 'progress' ? (
+                        <PhotoTile file={i.file} selecting={selecting} selected={selected} onSelect={() => toggleTarget(target)} onOpen={() => setViewingMediaId(i.id)} />
+                      ) : (
+                        <ReceiptTile attachment={i.attachment} payment={i.payment} selecting={selecting} selected={selected} onSelect={() => toggleTarget(target)} onOpen={() => setViewingMediaId(i.id)} />
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             </section>
           ))}
@@ -270,13 +443,14 @@ export function Files() {
               // A document attached to a payment is named after its payment and says which file it is; it opens with a link back to the payment.
               const title = d.kind === 'upload' ? d.file.title : d.payment.purpose
               const size = d.kind === 'upload' ? d.file.size : d.attachment.blob?.size
+              const target: DeleteTarget = d.kind === 'upload'
+                ? { id: d.file.id, title, recordType: 'projectFile' }
+                : { id: d.attachment.id, title, recordType: 'attachment' }
               return (
                 <li key={d.id}>
-                  <button
-                    type="button"
-                    onClick={() => (d.kind === 'upload' ? setViewing(d.file) : setViewingReceipt({ attachment: d.attachment, payment: d.payment }))}
-                    className="flex w-full items-center gap-3 p-4 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                  >
+                  <SelectableFileButton selecting={selecting} selected={Boolean(selectedTargets[targetKey(target)])} onSelect={() => toggleTarget(target)}
+                    onOpen={() => (d.kind === 'upload' ? setViewing(d.file) : setViewingReceipt({ attachment: d.attachment, payment: d.payment }))}
+                    className="relative flex w-full items-center gap-3 p-4 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
                     {d.kind === 'payment' && isAudio(d.attachment) ? (
                       <Mic aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
                     ) : (
@@ -295,7 +469,7 @@ export function Files() {
                         {t('files.fromPayment')}
                       </Badge>
                     )}
-                  </button>
+                  </SelectableFileButton>
                 </li>
               )
             })}
@@ -311,7 +485,7 @@ export function Files() {
         onClose={() => setViewingMediaId(undefined)}
         onDelete={(galleryFile: GalleryFile) => {
           if (galleryFile.recordType && can('manageFiles')) {
-            setDeleting({ id: galleryFile.id, title: galleryFile.title || galleryFile.name, recordType: galleryFile.recordType })
+            setDeleting([{ id: galleryFile.id, title: galleryFile.title || galleryFile.name, recordType: galleryFile.recordType }])
           }
         }}
       />
@@ -323,7 +497,7 @@ export function Files() {
           setViewing(undefined)
           setEditing(f)
         }}
-        onDelete={(file) => setDeleting({ id: file.id, title: file.title, recordType: 'projectFile' })}
+        onDelete={(file) => setDeleting([{ id: file.id, title: file.title, recordType: 'projectFile' }])}
       />
       {viewingReceipt && (
         <FileViewer
@@ -333,22 +507,22 @@ export function Files() {
           openPayment={{ id: viewingReceipt.payment.id, amount: money(viewingReceipt.payment.amount) }}
           onClose={() => setViewingReceipt(undefined)}
           onEdit={() => undefined}
-          onDelete={(file) => setDeleting({ id: file.id, title: file.title, recordType: 'attachment' })}
+          onDelete={(file) => setDeleting([{ id: file.id, title: file.title, recordType: 'attachment' }])}
         />
       )}
       <Dialog
-        open={Boolean(deleting)}
-        title={t('files.deleteTitle')}
-        description={t('files.deleteConfirm')}
-        onClose={() => setDeleting(undefined)}
+        open={deleting.length > 0}
+        title={deleting.length > 1 ? t('files.deleteManyTitle', { count: deleting.length }) : t('files.deleteTitle')}
+        description={deleting.length > 1 ? t('files.deleteManyConfirm', { count: deleting.length }) : t('files.deleteConfirm')}
+        onClose={() => setDeleting([])}
         footer={
           <>
-            <Button variant="outline" onClick={() => setDeleting(undefined)}>{t('common.cancel')}</Button>
-            <Button variant="destructive" onClick={() => deleting && void remove(deleting)}>{t('common.delete')}</Button>
+            <Button variant="outline" onClick={() => setDeleting([])}>{t('common.cancel')}</Button>
+            <Button variant="destructive" onClick={() => void remove(deleting)}>{t('common.delete')}</Button>
           </>
         }
       >
-        <p className="break-words font-semibold">{deleting?.title}</p>
+        <p className="break-words font-semibold">{deleting.length === 1 ? deleting[0]?.title : t('files.selectedCount', { count: deleting.length })}</p>
       </Dialog>
       {can('manageFiles') && <FileDialog open={adding} defaultPhaseId={phase || undefined} onClose={() => setAdding(false)} />}
       {can('manageFiles') && <FileDialog open={!!editing} file={editing} onClose={() => setEditing(undefined)} />}
