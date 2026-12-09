@@ -131,12 +131,14 @@ async function push(): Promise<void> {
     // Documents and progress photos: same idea, stored under the project folder.
     if (def.name === 'files') {
       for (const f of rows as ProjectFile[]) {
-        if (f.blob && !f.path && !f.deletedAt) {
+        if (f.blob && (!f.path || f.blobDirty) && !f.deletedAt) {
           const ext = (/\.([A-Za-z0-9]{1,8})$/.exec(f.name)?.[1] ?? 'bin').toLowerCase()
-          const path = `${f.projectId}/files/${f.id}.${ext}`
+          // Replacements keep the existing object path and overwrite it, avoiding orphaned storage objects.
+          const path = f.path ?? `${f.projectId}/files/${f.id}.${ext}`
           await upload(path, f.blob, f.mime)
           f.path = path
-          await remoteTx([db.files], () => db.files.update(f.id, { path }).then(() => undefined))
+          f.blobDirty = false
+          await remoteTx([db.files], () => db.files.update(f.id, { path, blobDirty: false }).then(() => undefined))
         }
       }
     }

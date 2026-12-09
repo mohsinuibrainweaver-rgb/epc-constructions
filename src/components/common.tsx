@@ -151,6 +151,7 @@ export function Dialog({
   children,
   footer,
   contentClassName,
+  bodyClassName,
 }: {
   open: boolean
   title: string
@@ -159,6 +160,7 @@ export function Dialog({
   children: ReactNode
   footer?: ReactNode
   contentClassName?: string
+  bodyClassName?: string
 }) {
   const { t } = useApp()
   const opener = useRef<HTMLElement | null>(null)
@@ -187,7 +189,7 @@ export function Dialog({
             <X aria-hidden="true" />
           </Button>
         </DialogHeader>
-        <div className="grid max-h-[65dvh] gap-4 overflow-y-auto p-4 [scrollbar-color:color-mix(in_oklab,var(--foreground)_35%,transparent)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-foreground/25 [&::-webkit-scrollbar-track]:bg-transparent">{children}</div>
+        <div className={cn("grid max-h-[65dvh] gap-4 overflow-y-auto p-4 [scrollbar-color:color-mix(in_oklab,var(--foreground)_35%,transparent)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-foreground/25 [&::-webkit-scrollbar-track]:bg-transparent", bodyClassName)}>{children}</div>
         {footer && <DialogFooter className="flex-row flex-wrap justify-end gap-2 border-t p-4 max-sm:[&>*:not(:only-child)]:grow max-sm:[&>*:not(:only-child)]:basis-[calc(50%-0.25rem)]">{footer}</DialogFooter>}
       </DialogContent>
     </DialogRoot>

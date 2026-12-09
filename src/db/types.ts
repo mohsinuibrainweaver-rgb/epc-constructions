@@ -277,6 +277,8 @@ export interface ProjectFile extends Stamped {
   blob?: Blob
   /** Storage path once uploaded. */
   path?: string
+  /** Local-only flag: this blob replaces the object already stored at `path` and must be uploaded again. */
+  blobDirty?: boolean
 }
 
 /** Project uploads stay below Supabase's 50 MB free-plan object limit. */

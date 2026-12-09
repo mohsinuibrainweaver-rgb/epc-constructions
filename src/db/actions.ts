@@ -537,6 +537,12 @@ export interface FileMeta {
   note?: string
 }
 
+export interface FileReplacement {
+  blob: Blob
+  name: string
+  kind: ProjectFile['kind']
+}
+
 /** Stores one or more files with the same details. Each file keeps its own name as the title unless one is given. */
 export async function addFiles(
   projectId: string,
@@ -563,13 +569,21 @@ export async function addFiles(
   await db.files.bulkAdd(rows)
 }
 
-export async function updateFile(id: string, meta: FileMeta): Promise<void> {
+export async function updateFile(id: string, meta: FileMeta, replacement?: FileReplacement): Promise<void> {
   await db.files.update(id, {
     title: meta.title.trim(),
-    docType: meta.docType,
+    docType: replacement?.kind === 'photo' ? undefined : meta.docType,
     phaseId: meta.phaseId || undefined,
     date: meta.date,
     note: meta.note?.trim() || undefined,
+    ...(replacement ? {
+      kind: replacement.kind,
+      name: replacement.name,
+      mime: replacement.blob.type || 'application/octet-stream',
+      size: replacement.blob.size,
+      blob: replacement.blob,
+      blobDirty: true,
+    } : {}),
     updatedAt: now(),
   })
 }

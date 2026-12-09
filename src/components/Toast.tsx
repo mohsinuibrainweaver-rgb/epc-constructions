@@ -57,7 +57,15 @@ export function ToastProvider({ children, dismissLabel, rtl }: { children: React
         visibleToasts={3}
         dir={rtl ? 'rtl' : 'ltr'}
         containerAriaLabel={dismissLabel}
-        toastOptions={{ classNames: { actionButton: '!bg-primary !text-primary-foreground !font-semibold' } }}
+        toastOptions={{
+          classNames: {
+            toast: '!border-zinc-700 !bg-zinc-900 !text-zinc-50 !shadow-xl',
+            title: '!text-zinc-50',
+            description: '!text-zinc-300',
+            closeButton: '!border-zinc-600 !bg-zinc-800 !text-zinc-100 hover:!bg-zinc-700',
+            actionButton: '!bg-primary !text-primary-foreground !font-semibold',
+          },
+        }}
       />
     </Ctx.Provider>
   )

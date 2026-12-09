@@ -6,13 +6,11 @@ import {
   TriangleAlertIcon,
 } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { useTheme } from "@/theme"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { resolved } = useTheme()
   return (
     <Sonner
-      theme={resolved}
+      theme="dark"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -23,9 +21,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
+          "--normal-bg": "#18181b",
+          "--normal-text": "#fafafa",
+          "--normal-border": "#3f3f46",
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }

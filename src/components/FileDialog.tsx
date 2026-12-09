@@ -27,11 +27,13 @@ export function FileDialog({
   open,
   file,
   defaultPhaseId,
+  initialFiles,
   onClose,
 }: {
   open: boolean
   file?: ProjectFile
   defaultPhaseId?: string
+  initialFiles?: File[]
   onClose: () => void
 }) {
   const { t, project, phaseName } = useApp()
@@ -48,7 +50,7 @@ export function FileDialog({
 
   useEffect(() => {
     if (!open) return
-    setPicked([])
+    setPicked(file ? [] : (initialFiles ?? []))
     setTitle(file?.title ?? '')
     setDocType(file?.docType ?? 'other')
     setPhaseId(file?.phaseId ?? defaultPhaseId ?? '')
@@ -56,7 +58,7 @@ export function FileDialog({
     setNote(file?.note ?? '')
     setError('')
     setBusy(false)
-  }, [open, file, defaultPhaseId])
+  }, [open, file, defaultPhaseId, initialFiles])
 
   const submit = async () => {
     if (!project || busy) return
@@ -65,9 +67,21 @@ export function FileDialog({
         setError(t('files.errTitle'))
         return
       }
-      await updateFile(file.id, { title, docType: file.kind === 'document' ? docType : undefined, phaseId, date: date || todayISO(), note })
-      toast.show({ kind: 'success', message: t('files.saved') })
-      onClose()
+      setBusy(true)
+      try {
+        const chosen = picked[0]
+        const replacement = chosen ? {
+          name: chosen.name,
+          kind: kindOf(chosen),
+          blob: isImageType(chosen.type || mimeForPath(chosen.name)) ? await compressImage(chosen) : chosen,
+        } : undefined
+        const resultingKind = replacement?.kind ?? file.kind
+        await updateFile(file.id, { title, docType: resultingKind === 'document' ? docType : undefined, phaseId, date: date || todayISO(), note }, replacement)
+        toast.show({ kind: 'success', message: t('files.saved') })
+        onClose()
+      } finally {
+        setBusy(false)
+      }
       return
     }
     const usable = picked.filter((f) => {
@@ -99,7 +113,7 @@ export function FileDialog({
     }
   }
 
-  const activeKind = file?.kind
+  const activeKind = picked[0] ? kindOf(picked[0]) : file?.kind
   const hasDocument = picked.some((item) => kindOf(item) === 'document')
 
   return (
@@ -148,6 +162,27 @@ export function FileDialog({
                   {error}
                 </div>
               )}
+            </FileDropzone>
+          </>
+        )}
+
+        {file && (
+          <>
+            <p className="text-sm font-semibold">{t('files.mediaField')}</p>
+            <FileDropzone
+              accept={PAYMENT_ACCEPT}
+              multiple={false}
+              maxBytes={MAX_FILE_BYTES}
+              icon={FileUp}
+              browseLabel={t('files.replaceFile')}
+              instruction={t('files.replaceInstruction')}
+              hint={t('files.replaceHint', { name: file.name })}
+              onFiles={(files) => {
+                setPicked(files.slice(0, 1))
+                setError('')
+              }}
+            >
+              <PickedFiles files={picked} onRemove={() => setPicked([])} />
             </FileDropzone>
           </>
         )}

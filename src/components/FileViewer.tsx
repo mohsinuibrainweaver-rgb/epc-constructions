@@ -9,7 +9,7 @@ import type { ProjectFile } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { fileSize, formatDate } from '@/lib/format'
 import { useObjectUrl } from '@/lib/image'
-import { isAudioType, isVideoType } from '@/lib/media'
+import { extOfName, isAudioType, isVideoType, normalizeMime } from '@/lib/media'
 import { ensureFileBlob } from '@/sync/engine'
 
 /** The file's blob: from this device, or downloaded the first time another person's upload is shown. */
@@ -59,6 +59,7 @@ export function FileViewer({
   const isVideo = !!file && (isVideoType(blob?.type) || isVideoType(file.mime))
   const isSound = !!file && (isAudioType(blob?.type) || isAudioType(file.mime))
   const isImage = !!file && !isVideo && (file.kind === 'photo' || file.mime.startsWith('image/'))
+  const isPdf = !!file && (normalizeMime(blob?.type || file.mime) === 'application/pdf' || extOfName(file.name) === 'pdf')
 
   useEffect(() => {
     if (failed) toast.show({ kind: 'error', message: t('files.fetchFail') })
@@ -81,6 +82,12 @@ export function FileViewer({
       title={file.title}
       description={details.join(' · ')}
       onClose={onClose}
+      contentClassName={
+        isPdf
+          ? '!h-dvh !max-h-none !w-screen !max-w-none grid-rows-[auto_minmax(0,1fr)_auto] rounded-none border-0 sm:!h-[calc(100dvh-1.5rem)] sm:!w-[calc(100vw-1.5rem)] sm:!max-h-none sm:!max-w-none sm:rounded-xl sm:border'
+          : undefined
+      }
+      bodyClassName={isPdf ? 'min-h-0 !max-h-none overflow-hidden p-2 sm:p-3' : undefined}
       footer={
         <>
           {openPayment ? (
@@ -138,6 +145,16 @@ export function FileViewer({
         url ? (
           // A voice note: the native player (play, pause, seek, speed).
           <audio src={url} controls preload="metadata" aria-label={file.title} className="w-full" />
+        ) : (
+          <Loading label={t('files.loading')} />
+        )
+      ) : isPdf ? (
+        url ? (
+          <iframe
+            src={url}
+            title={`${file.title} preview`}
+            className="h-full min-h-0 w-full rounded-lg border bg-white"
+          />
         ) : (
           <Loading label={t('files.loading')} />
         )

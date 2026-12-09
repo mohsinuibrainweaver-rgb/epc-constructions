@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, FileText, FolderOpen, Images, ListFilter, Loader2, Mic, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
+import { Check, FileText, FolderOpen, Images, LayoutGrid, List, ListFilter, Loader2, Mic, Pencil, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useApp } from '@/app/AppContext'
-import { Dialog, EmptyState, PageHeader } from '@/components/common'
+import { EmptyState, PageHeader } from '@/components/common'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FileDialog } from '@/components/FileDialog'
 import { FileViewer, useFileBlob } from '@/components/FileViewer'
 import { MediaGalleryDialog, type GalleryFile } from '@/components/PaymentAttachmentsDialog'
@@ -13,16 +15,18 @@ import { Dropdown } from '@/components/ui/dropdown'
 import { ViewTabs } from '@/components/ui/tabs'
 import { deleteAttachment, deleteFile, restoreAttachment, restoreFile } from '@/db/actions'
 import { useFiles, usePayments, usePhases, useProjectAttachments } from '@/db/hooks'
-import { DOC_TYPES, type Attachment, type DocType, type FileKind, type Payment, type ProjectFile } from '@/db/types'
+import { DOC_TYPES, MAX_FILE_BYTES, type Attachment, type DocType, type FileKind, type Payment, type ProjectFile } from '@/db/types'
 import type { Key } from '@/i18n/en'
-import { fileSize, formatDate, money } from '@/lib/format'
+import { fileSize, formatDate, formatTime, money } from '@/lib/format'
+import { filesFromTransfer, sortFiles } from '@/lib/files'
 import { useObjectUrl } from '@/lib/image'
-import { attachmentMime, isAudio } from '@/lib/media'
+import { attachmentMime, isAudio, PAYMENT_ACCEPT } from '@/lib/media'
 import { documentItems, documentPhaseId, itemPhaseId, photoItems, receiptAsFile } from '@/lib/receipts'
 import { MediaPreview } from '@/components/FilePreview'
 import { ensureAttachmentBlob, ensureFileBlob } from '@/sync/engine'
 
 type DeleteTarget = { id: string; title: string; recordType: 'projectFile' | 'attachment' }
+const WHOLE_PROJECT = '__whole-project__'
 
 const targetKey = (target: DeleteTarget) => `${target.recordType}:${target.id}`
 
@@ -120,27 +124,52 @@ function SelectableFileButton({
   )
 }
 
-function PhotoTile({ file, onOpen, onSelect, selecting, selected }: { file: ProjectFile; onOpen: () => void; onSelect: () => void; selecting: boolean; selected: boolean }) {
+function FileCardActions({ onEdit, onDelete, className = '' }: { onEdit?: () => void; onDelete?: () => void; className?: string }) {
+  const { t } = useApp()
+  return (
+    <span className={`absolute z-20 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover/file:opacity-100 sm:group-focus-within/file:opacity-100 ${className}`}>
+      {onEdit && (
+        <Button type="button" size="icon-sm" variant="outline" className="bg-background/95 shadow-sm" aria-label={t('common.edit')} title={t('common.edit')} onClick={onEdit}>
+          <Pencil aria-hidden="true" />
+        </Button>
+      )}
+      {onDelete && (
+        <Button type="button" size="icon-sm" variant="destructive" className="bg-background/95 shadow-sm" aria-label={t('common.delete')} title={t('common.delete')} onClick={onDelete}>
+          <Trash2 aria-hidden="true" />
+        </Button>
+      )}
+    </span>
+  )
+}
+
+function PhotoTile({ file, onOpen, onSelect, onEdit, onDelete, selecting, selected, canManage, view }: { file: ProjectFile; onOpen: () => void; onSelect: () => void; onEdit: () => void; onDelete: () => void; selecting: boolean; selected: boolean; canManage: boolean; view: 'grid' | 'list' }) {
+  const { lang } = useApp()
   const { blob } = useFileBlob(file)
   const url = useObjectUrl(blob)
   return (
-    <SelectableFileButton selecting={selecting} selected={selected} onOpen={onOpen} onSelect={onSelect}
-      className="group relative grid min-w-0 gap-1.5 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      <span className="relative block aspect-square overflow-hidden rounded-xl border bg-muted">
-        {url ? (
-          <MediaPreview url={url} blob={blob} className="transition-transform group-hover:scale-105" />
-        ) : (
-          <Loader2 aria-hidden="true" className="absolute inset-0 m-auto size-5 animate-spin text-muted-foreground" />
-        )}
-      </span>
-      <span className="truncate text-sm font-semibold">{file.title}</span>
-    </SelectableFileButton>
+    <span className="group/file relative block min-w-0">
+      <SelectableFileButton selecting={selecting} selected={selected} onOpen={onOpen} onSelect={onSelect}
+        className={`group relative w-full min-w-0 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${view === 'grid' ? 'grid gap-1.5' : 'flex items-center gap-3 p-2 pe-24'}`}>
+        <span className={`relative block shrink-0 overflow-hidden rounded-xl border bg-muted ${view === 'grid' ? 'aspect-square' : 'size-20'}`}>
+          {url ? (
+            <MediaPreview url={url} blob={blob} className="transition-transform group-hover:scale-105" />
+          ) : (
+            <Loader2 aria-hidden="true" className="absolute inset-0 m-auto size-5 animate-spin text-muted-foreground" />
+          )}
+        </span>
+        <span className="grid min-w-0 gap-0.5">
+          <span className="truncate text-sm font-semibold">{file.title}</span>
+          <span className="tabular text-xs text-muted-foreground">{formatTime(new Date(file.createdAt), lang)}</span>
+        </span>
+      </SelectableFileButton>
+      {canManage && !selecting && <FileCardActions className={view === 'grid' ? 'end-2 top-2' : 'end-3 top-1/2 -translate-y-1/2'} onEdit={onEdit} onDelete={onDelete} />}
+    </span>
   )
 }
 
 /** A receipt photo attached to a payment: the picture, a "Receipt" tag, and what it was for. */
-function ReceiptTile({ attachment, payment, onOpen, onSelect, selecting, selected }: { attachment: Attachment; payment: Payment; onOpen: () => void; onSelect: () => void; selecting: boolean; selected: boolean }) {
-  const { t } = useApp()
+function ReceiptTile({ attachment, payment, onOpen, onSelect, onEdit, onDelete, selecting, selected, view }: { attachment: Attachment; payment: Payment; onOpen: () => void; onSelect: () => void; onEdit?: () => void; onDelete?: () => void; selecting: boolean; selected: boolean; view: 'grid' | 'list' }) {
+  const { t, lang } = useApp()
   // A receipt another phone uploaded is downloaded the first time it is shown.
   const [fetched, setFetched] = useState<Blob>()
   useEffect(() => {
@@ -149,29 +178,34 @@ function ReceiptTile({ attachment, payment, onOpen, onSelect, selecting, selecte
   const blob = attachment.blob ?? fetched
   const url = useObjectUrl(blob)
   return (
-    <SelectableFileButton selecting={selecting} selected={selected} onOpen={onOpen} onSelect={onSelect}
-      className="group relative grid min-w-0 gap-1.5 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      <span className="relative block aspect-square overflow-hidden rounded-xl border bg-muted">
-        {url ? (
-          <MediaPreview url={url} blob={blob} className="transition-transform group-hover:scale-105" />
-        ) : (
-          <Loader2 aria-hidden="true" className="absolute inset-0 m-auto size-5 animate-spin text-muted-foreground" />
-        )}
-        <Badge variant="neutral" className="absolute start-1.5 top-1.5 bg-background/90 shadow-sm">
-          <ReceiptText aria-hidden="true" />
-          {t('files.receipt')}
-        </Badge>
-      </span>
-      <span className="grid min-w-0">
-        <span className="truncate text-sm font-semibold">{payment.purpose}</span>
-        <span className="tabular truncate text-xs text-muted-foreground">{money(payment.amount)}</span>
-      </span>
-    </SelectableFileButton>
+    <span className="group/file relative block min-w-0">
+      <SelectableFileButton selecting={selecting} selected={selected} onOpen={onOpen} onSelect={onSelect}
+        className={`group relative w-full min-w-0 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${view === 'grid' ? 'grid gap-1.5' : 'flex items-center gap-3 p-2 pe-24'}`}>
+        <span className={`relative block shrink-0 overflow-hidden rounded-xl border bg-muted ${view === 'grid' ? 'aspect-square' : 'size-20'}`}>
+          {url ? (
+            <MediaPreview url={url} blob={blob} className="transition-transform group-hover:scale-105" />
+          ) : (
+            <Loader2 aria-hidden="true" className="absolute inset-0 m-auto size-5 animate-spin text-muted-foreground" />
+          )}
+          <Badge variant="neutral" className="absolute start-1.5 top-1.5 bg-background/90 shadow-sm">
+            <ReceiptText aria-hidden="true" />
+            {t('files.receipt')}
+          </Badge>
+        </span>
+        <span className="grid min-w-0">
+          <span className="truncate text-sm font-semibold">{payment.purpose}</span>
+          <span className="tabular truncate text-xs text-muted-foreground">{money(payment.amount)}</span>
+          <span className="tabular text-xs text-muted-foreground">{formatTime(new Date(attachment.createdAt), lang)}</span>
+        </span>
+      </SelectableFileButton>
+      {(onEdit || onDelete) && !selecting && <FileCardActions className={view === 'grid' ? 'end-2 top-2' : 'end-3 top-1/2 -translate-y-1/2'} onEdit={onEdit} onDelete={onDelete} />}
+    </span>
   )
 }
 
 export function Files() {
   const { t, lang, project, phaseName, can } = useApp()
+  const navigate = useNavigate()
   const toast = useToast()
   const files = useFiles(project?.id)
   const payments = usePayments(project?.id)
@@ -187,16 +221,94 @@ export function Files() {
   const [viewingReceipt, setViewingReceipt] = useState<{ attachment: Attachment; payment: Payment } | undefined>()
   const [editing, setEditing] = useState<ProjectFile | undefined>()
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [view, setViewState] = useState<'grid' | 'list'>(() => {
+    try {
+      return localStorage.getItem('epc.files.view') === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
   const [selecting, setSelecting] = useState(false)
   const [selectedTargets, setSelectedTargets] = useState<Record<string, DeleteTarget>>({})
   const [deleting, setDeleting] = useState<DeleteTarget[]>([])
   const [adding, setAdding] = useState(false)
+  const [addingFiles, setAddingFiles] = useState<File[]>([])
+  const [draggingFiles, setDraggingFiles] = useState(false)
+  const [dropHeight, setDropHeight] = useState(0)
+  const pageDragDepth = useRef(0)
+  const filesAreaRef = useRef<HTMLDivElement>(null)
+  const canManageFiles = can('manageFiles')
+  const canEditPayments = can('viewLedger') && can('editPayments')
+
+  useEffect(() => {
+    if (!canManageFiles || adding || editing || viewing || viewingReceipt || deleting.length > 0) return
+    const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+    const overDialog = (event: DragEvent) => event.target instanceof Element && Boolean(event.target.closest('[role="dialog"]'))
+    const reset = () => {
+      pageDragDepth.current = 0
+      setDraggingFiles(false)
+    }
+    const updateDropHeight = () => {
+      const area = filesAreaRef.current
+      if (!area) return
+      const rect = area.getBoundingClientRect()
+      const visibleHeight = window.innerHeight - Math.max(0, rect.top) - 8
+      setDropHeight(Math.max(0, Math.min(rect.height, visibleHeight)))
+    }
+    const onDragEnter = (event: DragEvent) => {
+      if (!hasFiles(event) || overDialog(event)) return
+      event.preventDefault()
+      pageDragDepth.current += 1
+      updateDropHeight()
+      setDraggingFiles(true)
+    }
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event) || overDialog(event)) return
+      event.preventDefault()
+      updateDropHeight()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    }
+    const onDragLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return
+      pageDragDepth.current = Math.max(0, pageDragDepth.current - 1)
+      if (pageDragDepth.current === 0) reset()
+    }
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event) || overDialog(event)) return
+      event.preventDefault()
+      const dropped = filesFromTransfer(event.dataTransfer)
+      reset()
+      const { ok, rejected } = sortFiles(dropped, { accept: PAYMENT_ACCEPT, maxBytes: MAX_FILE_BYTES, multiple: true })
+      rejected.forEach(({ file, reason }) => toast.show({
+        kind: 'warning',
+        message: reason === 'size' ? t('files.tooBigMax', { name: file.name, max: fileSize(MAX_FILE_BYTES) }) : t('drop.badType', { name: file.name }),
+      }))
+      if (ok.length === 0) return
+      setAddingFiles(ok)
+      setAdding(true)
+    }
+    document.addEventListener('dragenter', onDragEnter)
+    document.addEventListener('dragover', onDragOver)
+    document.addEventListener('dragleave', onDragLeave)
+    document.addEventListener('drop', onDrop)
+    return () => {
+      document.removeEventListener('dragenter', onDragEnter)
+      document.removeEventListener('dragover', onDragOver)
+      document.removeEventListener('dragleave', onDragLeave)
+      document.removeEventListener('drop', onDrop)
+      reset()
+    }
+  }, [adding, canManageFiles, deleting.length, editing, t, toast, viewing, viewingReceipt])
 
   const phaseLabel = useMemo(() => new Map(phases.map((p) => [p.id, phaseName(p)])), [phases, phaseName])
   const items = useMemo(() => photoItems(files, receipts, payments), [files, receipts, payments])
   // Documents are what was uploaded here plus the documents (PDF, Word, Excel ...) attached to payments.
   const docs = useMemo(() => documentItems(files, receipts, payments), [files, receipts, payments])
-  const photoRows = items.filter((i) => (!source || (source === 'progress') === (i.kind === 'progress')) && (!phase || itemPhaseId(i) === phase))
+  const photoRows = items.filter((i) => {
+    const itemPhase = itemPhaseId(i)
+    const matchesPhase = !phase || (phase === WHOLE_PROJECT ? !itemPhase : itemPhase === phase)
+    return (!source || (source === 'progress') === (i.kind === 'progress')) && matchesPhase
+  })
   const galleryFiles: GalleryFile[] = photoRows.map((item) =>
     item.kind === 'progress'
       ? {
@@ -224,7 +336,11 @@ export function Files() {
           loadBlob: () => ensureAttachmentBlob(item.attachment),
         },
   )
-  const docRows = docs.filter((d) => (!phase || documentPhaseId(d) === phase) && (!docType || (d.kind === 'upload' && d.file.docType === docType)))
+  const docRows = docs.filter((d) => {
+    const itemPhase = documentPhaseId(d)
+    const matchesPhase = !phase || (phase === WHOLE_PROJECT ? !itemPhase : itemPhase === phase)
+    return matchesPhase && (!docType || (d.kind === 'upload' && d.file.docType === docType))
+  })
   const total = kind === 'photo' ? items.length : docs.length
   const shownCount = kind === 'photo' ? photoRows.length : docRows.length
   const photoCount = items.length
@@ -299,9 +415,27 @@ export function Files() {
   // The viewer shows the latest version of the row, so an edit is visible straight away.
   const current = viewing ? files.find((f) => f.id === viewing.id) ?? viewing : undefined
   const selectedList = Object.values(selectedTargets)
+  const setView = (next: 'grid' | 'list') => {
+    setViewState(next)
+    try {
+      localStorage.setItem('epc.files.view', next)
+    } catch {
+      // The view still changes for this visit when browser storage is unavailable.
+    }
+  }
+  const viewButtons = (
+    <span role="group" aria-label={t('files.view')} className="inline-flex shrink-0 rounded-control bg-muted p-1">
+      <Button type="button" size="icon-sm" variant={view === 'grid' ? 'outline' : 'ghost'} className={view === 'grid' ? 'bg-background shadow-sm' : undefined} aria-label={t('files.gridView')} aria-pressed={view === 'grid'} title={t('files.gridView')} onClick={() => setView('grid')}>
+        <LayoutGrid aria-hidden="true" />
+      </Button>
+      <Button type="button" size="icon-sm" variant={view === 'list' ? 'outline' : 'ghost'} className={view === 'list' ? 'bg-background shadow-sm' : undefined} aria-label={t('files.listView')} aria-pressed={view === 'list'} title={t('files.listView')} onClick={() => setView('list')}>
+        <List aria-hidden="true" />
+      </Button>
+    </span>
+  )
 
   return (
-    <>
+    <div className="relative grid min-w-0 content-start gap-4 sm:gap-6">
       <PageHeader
         title={t('nav.files')}
         actions={
@@ -315,15 +449,15 @@ export function Files() {
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('files.add')}</Button>
               <Button variant="outline" onClick={() => setSelecting(true)}><Trash2 aria-hidden="true" />{t('files.deleteFiles')}</Button>
+              <Button variant="secondary" onClick={() => { setAddingFiles([]); setAdding(true) }}><Plus aria-hidden="true" />{t('files.add')}</Button>
             </>
           ) : undefined
         }
       />
 
       <div>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 sm:grid-cols-[auto_1fr_1fr] sm:gap-3">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 sm:grid-cols-[auto_1fr_1fr_auto] sm:gap-3">
           <ViewTabs
             size="default"
             className="min-w-0 max-sm:w-full"
@@ -331,30 +465,50 @@ export function Files() {
             value={kind}
             onValueChange={(v) => { clearSelection(); setKind(v as FileKind) }}
             tabs={[
-              { value: 'photo', label: `${t('files.photos')} (${photoCount})` },
-              { value: 'document', label: `${t('files.documents')} (${docCount})` },
+              {
+                value: 'photo',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    {t('files.photos')}
+                    <Badge variant="neutral" className="min-w-5 bg-background px-1.5 text-[11px] tabular-nums shadow-xs">{photoCount}</Badge>
+                  </span>
+                ),
+              },
+              {
+                value: 'document',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    {t('files.documents')}
+                    <Badge variant="neutral" className="min-w-5 bg-background px-1.5 text-[11px] tabular-nums shadow-xs">{docCount}</Badge>
+                  </span>
+                ),
+              },
             ]}
           />
-          <Button
-            type="button"
-            variant={mobileFiltersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
-            size="icon"
-            className="relative sm:hidden"
-            aria-label={t('files.filters')}
-            aria-expanded={mobileFiltersOpen}
-            aria-controls="file-filters"
-            onClick={() => setMobileFiltersOpen((open) => !open)}
-          >
-            <ListFilter aria-hidden="true" />
-            {activeFilterCount > 0 && (
-              <span className="absolute -end-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
-                {activeFilterCount}
-              </span>
-            )}
-          </Button>
+          <div className="flex items-center gap-1.5 sm:hidden">
+            {viewButtons}
+            <Button
+              type="button"
+              variant={mobileFiltersOpen || activeFilterCount > 0 ? 'secondary' : 'outline'}
+              size="icon"
+              className="relative"
+              aria-label={t('files.filters')}
+              aria-expanded={mobileFiltersOpen}
+              aria-controls="file-filters"
+              onClick={() => setMobileFiltersOpen((open) => !open)}
+            >
+              <ListFilter aria-hidden="true" />
+              {activeFilterCount > 0 && (
+                <span className="absolute -end-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
+          </div>
           <div id="file-filters" className={`${mobileFiltersOpen ? 'grid' : 'hidden'} col-span-2 grid-cols-2 gap-2.5 sm:contents`}>
             <Dropdown className={hasSecondFilter ? undefined : 'max-sm:col-span-2'} aria-label={t('files.phase')} value={phase} onChange={(e) => setPhase(e.target.value)}>
               <option value="">{t('files.allPhases')}</option>
+              <option value={WHOLE_PROJECT}>{t('files.noPhase')}</option>
               {phases.map((p) => (
                 <option key={p.id} value={p.id}>
                   {phaseName(p)}
@@ -379,9 +533,14 @@ export function Files() {
               </Dropdown>
             )}
           </div>
+          <div className="hidden sm:col-start-4 sm:block">{viewButtons}</div>
         </div>
       </div>
 
+      <div ref={filesAreaRef} className="relative min-w-0">
+      {draggingFiles && (
+        <div aria-hidden="true" style={{ height: dropHeight + 8 }} className="pointer-events-none absolute -inset-x-2 -top-2 z-40 rounded-xl border-2 border-dashed border-primary/80" />
+      )}
       {total === 0 ? (
         <Card>
           <EmptyState
@@ -415,7 +574,7 @@ export function Files() {
           {byDay.map(([day, list]) => (
             <section key={day} aria-label={formatDate(day, lang)} className="grid gap-3">
               <h2 className="text-lg font-semibold">{formatDate(day, lang)}</h2>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              <ul className={view === 'grid' ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5' : 'overflow-hidden rounded-xl border bg-card divide-y shadow-sm'}>
                 {list.map((i) => {
                   const target: DeleteTarget = i.kind === 'progress'
                     ? { id: i.file.id, title: i.file.title, recordType: 'projectFile' }
@@ -424,9 +583,29 @@ export function Files() {
                   return (
                     <li key={i.id} className="min-w-0">
                       {i.kind === 'progress' ? (
-                        <PhotoTile file={i.file} selecting={selecting} selected={selected} onSelect={() => toggleTarget(target)} onOpen={() => setViewingMediaId(i.id)} />
+                        <PhotoTile
+                          file={i.file}
+                          canManage={can('manageFiles')}
+                          selecting={selecting}
+                          selected={selected}
+                          onSelect={() => toggleTarget(target)}
+                          onOpen={() => setViewingMediaId(i.id)}
+                          onEdit={() => setEditing(i.file)}
+                          onDelete={() => setDeleting([target])}
+                          view={view}
+                        />
                       ) : (
-                        <ReceiptTile attachment={i.attachment} payment={i.payment} selecting={selecting} selected={selected} onSelect={() => toggleTarget(target)} onOpen={() => setViewingMediaId(i.id)} />
+                        <ReceiptTile
+                          attachment={i.attachment}
+                          payment={i.payment}
+                          selecting={selecting}
+                          selected={selected}
+                          onSelect={() => toggleTarget(target)}
+                          onOpen={() => setViewingMediaId(i.id)}
+                          onEdit={canEditPayments ? () => navigate(`/payments/${i.payment.id}`) : undefined}
+                          onDelete={canManageFiles ? () => setDeleting([target]) : undefined}
+                          view={view}
+                        />
                       )}
                     </li>
                   )
@@ -436,8 +615,8 @@ export function Files() {
           ))}
         </div>
       ) : (
-        <Card className="gap-0 overflow-hidden py-0">
-          <ul className="divide-y">
+        <Card className={view === 'grid' ? 'border-0 bg-transparent p-0 shadow-none' : 'gap-0 overflow-hidden py-0'}>
+          <ul className={view === 'grid' ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'divide-y'}>
             {docRows.map((d) => {
               const phaseId = documentPhaseId(d)
               // A document attached to a payment is named after its payment and says which file it is; it opens with a link back to the payment.
@@ -447,10 +626,10 @@ export function Files() {
                 ? { id: d.file.id, title, recordType: 'projectFile' }
                 : { id: d.attachment.id, title, recordType: 'attachment' }
               return (
-                <li key={d.id}>
+                <li key={d.id} className={`group/file relative ${view === 'grid' ? 'overflow-hidden rounded-xl border bg-card shadow-sm' : ''}`}>
                   <SelectableFileButton selecting={selecting} selected={Boolean(selectedTargets[targetKey(target)])} onSelect={() => toggleTarget(target)}
                     onOpen={() => (d.kind === 'upload' ? setViewing(d.file) : setViewingReceipt({ attachment: d.attachment, payment: d.payment }))}
-                    className="relative flex w-full items-center gap-3 p-4 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                    className={`relative flex w-full items-center gap-3 p-4 pe-24 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${view === 'grid' ? 'min-h-28' : ''}`}>
                     {d.kind === 'payment' && isAudio(d.attachment) ? (
                       <Mic aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
                     ) : (
@@ -459,7 +638,7 @@ export function Files() {
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <span className="truncate font-semibold">{title}</span>
                       <span className="truncate text-sm text-muted-foreground">
-                        {[d.kind === 'payment' && d.attachment.name, phaseId && phaseLabel.get(phaseId), formatDate(d.date, lang), size ? fileSize(size) : ''].filter(Boolean).join(' · ')}
+                        {[d.kind === 'payment' && d.attachment.name, phaseId && phaseLabel.get(phaseId), formatDate(d.date, lang), formatTime(new Date(d.createdAt), lang), size ? fileSize(size) : ''].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     {d.kind === 'upload' && d.file.docType && <Badge variant="neutral">{t(`ftype.${d.file.docType}` as Key)}</Badge>}
@@ -470,12 +649,20 @@ export function Files() {
                       </Badge>
                     )}
                   </SelectableFileButton>
+                  {(canManageFiles || (d.kind === 'payment' && canEditPayments)) && !selecting && (
+                    <FileCardActions
+                      className="end-3 top-1/2 -translate-y-1/2"
+                      onEdit={d.kind === 'upload' ? (canManageFiles ? () => setEditing(d.file) : undefined) : (canEditPayments ? () => navigate(`/payments/${d.payment.id}`) : undefined)}
+                      onDelete={canManageFiles ? () => setDeleting([target]) : undefined}
+                    />
+                  )}
                 </li>
               )
             })}
           </ul>
         </Card>
       )}
+      </div>
 
       <MediaGalleryDialog
         open={Boolean(viewingMediaId)}
@@ -506,26 +693,32 @@ export function Files() {
           fetchBlob={() => ensureAttachmentBlob(viewingReceipt.attachment)}
           openPayment={{ id: viewingReceipt.payment.id, amount: money(viewingReceipt.payment.amount) }}
           onClose={() => setViewingReceipt(undefined)}
-          onEdit={() => undefined}
+          onEdit={() => {
+            const paymentId = viewingReceipt.payment.id
+            setViewingReceipt(undefined)
+            navigate(`/payments/${paymentId}`)
+          }}
           onDelete={(file) => setDeleting([{ id: file.id, title: file.title, recordType: 'attachment' }])}
         />
       )}
-      <Dialog
+      <ConfirmDialog
+        destructive
         open={deleting.length > 0}
-        title={deleting.length > 1 ? t('files.deleteManyTitle', { count: deleting.length }) : t('files.deleteTitle')}
+        title={deleting.length > 1 ? t('files.deleteManyTitle', { count: deleting.length }) : t('files.deleteTitle', { name: deleting[0]?.title ?? '' })}
         description={deleting.length > 1 ? t('files.deleteManyConfirm', { count: deleting.length }) : t('files.deleteConfirm')}
+        confirmLabel={t('common.delete')}
         onClose={() => setDeleting([])}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setDeleting([])}>{t('common.cancel')}</Button>
-            <Button variant="destructive" onClick={() => void remove(deleting)}>{t('common.delete')}</Button>
-          </>
-        }
-      >
-        <p className="break-words font-semibold">{deleting.length === 1 ? deleting[0]?.title : t('files.selectedCount', { count: deleting.length })}</p>
-      </Dialog>
-      {can('manageFiles') && <FileDialog open={adding} defaultPhaseId={phase || undefined} onClose={() => setAdding(false)} />}
+        onConfirm={() => void remove(deleting)}
+      />
+      {can('manageFiles') && (
+        <FileDialog
+          open={adding}
+          initialFiles={addingFiles}
+          defaultPhaseId={phase && phase !== WHOLE_PROJECT ? phase : undefined}
+          onClose={() => { setAdding(false); setAddingFiles([]) }}
+        />
+      )}
       {can('manageFiles') && <FileDialog open={!!editing} file={editing} onClose={() => setEditing(undefined)} />}
-    </>
+    </div>
   )
 }
