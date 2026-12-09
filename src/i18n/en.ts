@@ -577,6 +577,8 @@ export const en = {
   'files.clearFilters': 'Clear filters',
   'files.saved': 'Saved.',
   'files.deleted': 'Deleted.',
+  'files.deleteTitle': 'Delete file?',
+  'files.deleteConfirm': 'Are you sure you want to delete this file?',
   'files.errNone': 'Choose at least one file.',
   'files.errTitle': 'Enter a title.',
   'drop.images': 'Drag & drop, paste an image, or browse files.',

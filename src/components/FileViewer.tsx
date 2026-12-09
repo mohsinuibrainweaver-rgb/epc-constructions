@@ -84,12 +84,20 @@ export function FileViewer({
       footer={
         <>
           {openPayment ? (
-            <Button asChild variant="outline">
-              <Link to={`/payments/${openPayment.id}`}>
-                <ReceiptText aria-hidden="true" />
-                {t('files.openPayment')}
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="outline">
+                <Link to={`/payments/${openPayment.id}`}>
+                  <ReceiptText aria-hidden="true" />
+                  {t('files.openPayment')}
+                </Link>
+              </Button>
+              {can('manageFiles') && (
+                <Button variant="outline" onClick={() => onDelete(file)}>
+                  <Trash2 aria-hidden="true" />
+                  {t('common.delete')}
+                </Button>
+              )}
+            </>
           ) : can('manageFiles') ? (
             <>
               <Button variant="outline" onClick={() => onEdit(file)}>

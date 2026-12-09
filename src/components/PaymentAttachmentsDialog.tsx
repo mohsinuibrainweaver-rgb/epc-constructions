@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Loader2, Mic, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Loader2, Mic, ReceiptText, Trash2, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useApp } from '@/app/AppContext'
 import { MediaPreview } from '@/components/FilePreview'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,12 @@ export interface GalleryFile {
   blob?: Blob
   path?: string
   mime?: string
+  /** When the file is payment evidence, offer a direct route to its payment. */
+  paymentId?: string
+  /** Identifies which local record is removed when deletion is enabled. */
+  recordType?: 'projectFile' | 'attachment'
+  /** Only users with file-management access receive this action. */
+  deletable?: boolean
   loadBlob: () => Promise<Blob | undefined>
 }
 
@@ -150,12 +157,14 @@ export function MediaGalleryDialog({
   initialFileId,
   description,
   onClose,
+  onDelete,
 }: {
   open: boolean
   files: GalleryFile[]
   initialFileId?: string
   description?: string
   onClose: () => void
+  onDelete?: (file: GalleryFile) => void
 }) {
   const { t } = useApp()
   const [index, setIndex] = useState(0)
@@ -208,7 +217,7 @@ export function MediaGalleryDialog({
         showCloseButton={false}
         className="!inset-0 !top-0 !left-0 !grid !h-dvh !max-h-none !w-screen !max-w-none !translate-x-0 !translate-y-0 !grid-rows-[auto_minmax(0,1fr)_auto] !gap-3 !overflow-hidden !rounded-none !border-0 !bg-black/25 !p-3 text-white shadow-none sm:!p-5 [&>span:first-child]:hidden"
       >
-        <header className="mx-auto grid min-h-12 w-full max-w-5xl grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-white/10 bg-black/85 px-3 py-2 shadow-xl backdrop-blur-md sm:gap-3 sm:px-4">
+        <header className="mx-auto grid min-h-12 w-full max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-white/10 bg-black/85 px-3 py-2 shadow-xl backdrop-blur-md sm:gap-3 sm:px-4">
           <div className="grid min-w-0 gap-0.5 text-left leading-tight">
             <DialogTitle className="block min-w-0 truncate text-sm font-bold text-white drop-shadow-sm sm:text-base">
               {current?.title || description || current?.name || t('ledger.attachments')}
@@ -218,29 +227,51 @@ export function MediaGalleryDialog({
             )}
           </div>
           <DialogDescription className="sr-only">{description ?? t('ledger.attachments')}</DialogDescription>
-          {currentUrl ? (
-            <Button asChild variant="secondary" size="sm" className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg hover:!bg-white/90 hover:!text-black">
-              <a href={currentUrl} download={current?.name}>
+          <div className="flex shrink-0 items-center gap-2">
+            {current?.paymentId && (
+              <Button asChild variant="secondary" size="sm" className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg hover:!bg-white/90 hover:!text-black">
+                <Link to={`/payments/${current.paymentId}`}>
+                  <ReceiptText aria-hidden="true" />
+                  <span className="max-sm:sr-only">{t('files.openPayment')}</span>
+                </Link>
+              </Button>
+            )}
+            {currentUrl ? (
+              <Button asChild variant="secondary" size="sm" className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg hover:!bg-white/90 hover:!text-black">
+                <a href={currentUrl} download={current?.name}>
+                  <Download aria-hidden="true" />
+                  <span className="max-sm:sr-only">{t('files.download')}</span>
+                </a>
+              </Button>
+            ) : (
+              <Button disabled variant="secondary" size="sm" className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg">
                 <Download aria-hidden="true" />
                 <span className="max-sm:sr-only">{t('files.download')}</span>
-              </a>
+              </Button>
+            )}
+            {current?.deletable && onDelete && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="icon-sm"
+                className="shrink-0 rounded-full border-0 shadow-lg focus-visible:ring-0 focus-visible:outline-none"
+                onClick={() => onDelete(current)}
+                aria-label={t('common.delete')}
+              >
+                <Trash2 aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg hover:!bg-white/90 hover:!text-black focus-visible:ring-0 focus-visible:outline-none"
+              onClick={onClose}
+              aria-label={t('common.close')}
+            >
+              <X aria-hidden="true" />
             </Button>
-          ) : (
-            <Button disabled variant="secondary" size="sm" className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg">
-              <Download aria-hidden="true" />
-              <span className="max-sm:sr-only">{t('files.download')}</span>
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon-sm"
-            className="shrink-0 rounded-full border-0 !bg-white !text-black shadow-lg hover:!bg-white/90 hover:!text-black focus-visible:ring-0 focus-visible:outline-none"
-            onClick={onClose}
-            aria-label={t('common.close')}
-          >
-            <X aria-hidden="true" />
-          </Button>
+          </div>
         </header>
 
         <div className="relative mx-auto grid min-h-0 min-w-0 w-full max-w-5xl place-items-center overflow-hidden rounded-lg border border-white/10 bg-black/90 shadow-2xl">
@@ -319,6 +350,7 @@ export function PaymentAttachmentsDialog({
     blob: attachment.blob,
     path: attachment.path,
     mime: attachmentMime(attachment),
+    paymentId: currentPayment?.id,
     loadBlob: () => ensureAttachmentBlob(attachment),
   }))
 

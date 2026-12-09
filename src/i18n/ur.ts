@@ -579,6 +579,8 @@ export const ur: Record<Key, string> = {
   'files.clearFilters': 'فلٹر ہٹائیں',
   'files.saved': 'محفوظ ہو گیا۔',
   'files.deleted': 'حذف ہو گیا۔',
+  'files.deleteTitle': 'فائل حذف کریں؟',
+  'files.deleteConfirm': 'کیا آپ واقعی یہ فائل حذف کرنا چاہتے ہیں؟',
   'files.errNone': 'کم از کم ایک فائل منتخب کریں۔',
   'files.errTitle': 'عنوان لکھیں۔',
   'drop.images': 'فائل کھینچ کر چھوڑیں، تصویر پیسٹ کریں، یا فائلیں منتخب کریں۔',

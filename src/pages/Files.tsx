@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, FolderOpen, Images, Loader2, Mic, Plus, ReceiptText, SearchX } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
-import { EmptyState, PageHeader } from '@/components/common'
+import { Dialog, EmptyState, PageHeader } from '@/components/common'
 import { FileDialog } from '@/components/FileDialog'
 import { FileViewer, useFileBlob } from '@/components/FileViewer'
 import { MediaGalleryDialog, type GalleryFile } from '@/components/PaymentAttachmentsDialog'
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dropdown } from '@/components/ui/dropdown'
 import { ViewTabs } from '@/components/ui/tabs'
-import { deleteFile, restoreFile } from '@/db/actions'
+import { deleteAttachment, deleteFile, restoreAttachment, restoreFile } from '@/db/actions'
 import { useFiles, usePayments, usePhases, useProjectAttachments } from '@/db/hooks'
 import { DOC_TYPES, type Attachment, type DocType, type FileKind, type Payment, type ProjectFile } from '@/db/types'
 import type { Key } from '@/i18n/en'
@@ -21,6 +21,8 @@ import { attachmentMime, isAudio } from '@/lib/media'
 import { documentItems, documentPhaseId, itemPhaseId, photoItems, receiptAsFile } from '@/lib/receipts'
 import { MediaPreview } from '@/components/FilePreview'
 import { ensureAttachmentBlob, ensureFileBlob } from '@/sync/engine'
+
+type DeleteTarget = { id: string; title: string; recordType: 'projectFile' | 'attachment' }
 
 function PhotoTile({ file, onOpen }: { file: ProjectFile; onOpen: () => void }) {
   const { blob } = useFileBlob(file)
@@ -94,6 +96,7 @@ export function Files() {
   const [viewing, setViewing] = useState<ProjectFile | undefined>()
   const [viewingReceipt, setViewingReceipt] = useState<{ attachment: Attachment; payment: Payment } | undefined>()
   const [editing, setEditing] = useState<ProjectFile | undefined>()
+  const [deleting, setDeleting] = useState<DeleteTarget | undefined>()
   const [adding, setAdding] = useState(false)
 
   const phaseLabel = useMemo(() => new Map(phases.map((p) => [p.id, phaseName(p)])), [phases, phaseName])
@@ -110,6 +113,8 @@ export function Files() {
           blob: item.file.blob,
           path: item.file.path,
           mime: item.file.mime,
+          deletable: can('manageFiles'),
+          recordType: 'projectFile',
           loadBlob: () => ensureFileBlob(item.file),
         }
       : {
@@ -120,6 +125,9 @@ export function Files() {
           blob: item.attachment.blob,
           path: item.attachment.path,
           mime: attachmentMime(item.attachment),
+          paymentId: item.payment.id,
+          deletable: can('manageFiles'),
+          recordType: 'attachment',
           loadBlob: () => ensureAttachmentBlob(item.attachment),
         },
   )
@@ -139,10 +147,19 @@ export function Files() {
     return [...m.entries()]
   }, [photoRows])
 
-  const remove = async (f: ProjectFile) => {
+  const remove = async (target: DeleteTarget) => {
+    setDeleting(undefined)
     setViewing(undefined)
-    await deleteFile(f.id)
-    toast.show({ kind: 'info', message: t('files.deleted'), actionLabel: t('common.undo'), onAction: () => void restoreFile(f.id) })
+    if (viewingReceipt?.attachment.id === target.id) setViewingReceipt(undefined)
+    if (viewingMediaId === target.id && galleryFiles.length <= 1) setViewingMediaId(undefined)
+    if (target.recordType === 'attachment') await deleteAttachment(target.id)
+    else await deleteFile(target.id)
+    toast.show({
+      kind: 'info',
+      message: t('files.deleted'),
+      actionLabel: t('common.undo'),
+      onAction: () => void (target.recordType === 'attachment' ? restoreAttachment(target.id) : restoreFile(target.id)),
+    })
   }
 
   // The viewer shows the latest version of the row, so an edit is visible straight away.
@@ -292,6 +309,11 @@ export function Files() {
         initialFileId={viewingMediaId}
         description={t('nav.files')}
         onClose={() => setViewingMediaId(undefined)}
+        onDelete={(galleryFile: GalleryFile) => {
+          if (galleryFile.recordType && can('manageFiles')) {
+            setDeleting({ id: galleryFile.id, title: galleryFile.title || galleryFile.name, recordType: galleryFile.recordType })
+          }
+        }}
       />
       <FileViewer
         file={current}
@@ -301,7 +323,7 @@ export function Files() {
           setViewing(undefined)
           setEditing(f)
         }}
-        onDelete={(f) => void remove(f)}
+        onDelete={(file) => setDeleting({ id: file.id, title: file.title, recordType: 'projectFile' })}
       />
       {viewingReceipt && (
         <FileViewer
@@ -311,9 +333,23 @@ export function Files() {
           openPayment={{ id: viewingReceipt.payment.id, amount: money(viewingReceipt.payment.amount) }}
           onClose={() => setViewingReceipt(undefined)}
           onEdit={() => undefined}
-          onDelete={() => undefined}
+          onDelete={(file) => setDeleting({ id: file.id, title: file.title, recordType: 'attachment' })}
         />
       )}
+      <Dialog
+        open={Boolean(deleting)}
+        title={t('files.deleteTitle')}
+        description={t('files.deleteConfirm')}
+        onClose={() => setDeleting(undefined)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDeleting(undefined)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" onClick={() => deleting && void remove(deleting)}>{t('common.delete')}</Button>
+          </>
+        }
+      >
+        <p className="break-words font-semibold">{deleting?.title}</p>
+      </Dialog>
       {can('manageFiles') && <FileDialog open={adding} defaultPhaseId={phase || undefined} onClose={() => setAdding(false)} />}
       {can('manageFiles') && <FileDialog open={!!editing} file={editing} onClose={() => setEditing(undefined)} />}
     </>

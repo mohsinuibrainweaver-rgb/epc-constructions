@@ -192,6 +192,16 @@ export async function savePayment(
   return id
 }
 
+/** Remove only one receipt/file from a payment; the payment itself is left unchanged. */
+export async function deleteAttachment(id: string): Promise<void> {
+  const t = now()
+  await db.attachments.update(id, { deletedAt: t, updatedAt: t })
+}
+
+export async function restoreAttachment(id: string): Promise<void> {
+  await db.attachments.update(id, { deletedAt: undefined, updatedAt: now() })
+}
+
 /** A planned payment becomes Paid. When the builder does it, it waits for the investor like any other builder entry. */
 export async function markPaid(id: string, canApprove?: boolean): Promise<void> {
   const p = await db.payments.get(id)
