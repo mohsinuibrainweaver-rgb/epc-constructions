@@ -555,7 +555,7 @@ export function AddPayment() {
   const nonMisc = CATEGORIES.filter((c) => c !== 'misc')
 
   const statusChoices = (existing?.status === 'skipped' ? ['paid', 'planned', 'advance', 'skipped'] : ['paid', 'planned', 'advance']) as PayStatus[]
-  const phaseLabel = (phaseId && phases.find((p) => p.id === phaseId) && phaseName(phases.find((p) => p.id === phaseId)!)) || ''
+  const phaseLabel = (phaseId && phases.find((p) => p.id === phaseId) && phaseName(phases.find((p) => p.id === phaseId)!)) || t('pay.noPhase')
 
   return (
     <div className="@container w-full">

@@ -210,8 +210,8 @@ export interface PaymentPlan extends Stamped {
 
 export type MaterialUnit = 'bag' | 'kg' | 'ton' | 'piece' | 'cft' | 'sqft' | 'rft' | 'trip' | 'box' | 'litre' | 'other'
 export const MATERIAL_UNITS: MaterialUnit[] = ['bag', 'kg', 'ton', 'piece', 'cft', 'sqft', 'rft', 'trip', 'box', 'litre', 'other']
-export type MaterialType = 'cement' | 'bricks' | 'steel' | 'sand' | 'gravel' | 'tiles' | 'plumbing' | 'miscellaneous'
-export const MATERIAL_TYPES: MaterialType[] = ['cement', 'bricks', 'steel', 'sand', 'gravel', 'tiles', 'plumbing', 'miscellaneous']
+export type MaterialType = 'cement' | 'bricks' | 'steel' | 'sand' | 'gravel' | 'tiles' | 'doorFrame' | 'plumbing' | 'miscellaneous'
+export const MATERIAL_TYPES: MaterialType[] = ['cement', 'bricks', 'steel', 'sand', 'gravel', 'tiles', 'doorFrame', 'plumbing', 'miscellaneous']
 
 /**
  * The old Materials list (retired): one purchase of a material. Its quantity and unit now live on the payment (see

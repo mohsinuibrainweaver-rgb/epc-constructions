@@ -498,6 +498,7 @@ export const ur: Record<Key, string> = {
   'materialType.sand': 'ریت',
   'materialType.gravel': 'بجری',
   'materialType.tiles': 'ٹائلز / ماربل',
+  'materialType.doorFrame': 'دروازے کی چوکھٹ',
   'materialType.plumbing': 'پلمبنگ',
   'materialType.miscellaneous': 'متفرق میٹیریل',
 

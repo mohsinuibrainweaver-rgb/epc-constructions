@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Banknote, Landmark, Paperclip, Pencil, ReceiptText, UserRound } from 'lucide-react'
+import { Banknote, Building2, Landmark, Paperclip, Pencil, ReceiptText, UserRound } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { StatusPill } from '@/components/common'
 import { PaymentDetails } from '@/components/PaymentDetails'
@@ -45,6 +45,14 @@ function PaidBy({ label }: { label: React.ReactNode }) {
     <span className="inline-flex items-center gap-2">
       <UserRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       {label}
+    </span>
+  )
+}
+
+function WholeProjectIcon({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn('grid size-7 shrink-0 place-items-center rounded-control bg-primary/10 text-primary', className)}>
+      <Building2 className="size-4" strokeWidth={1.75} />
     </span>
   )
 }
@@ -218,7 +226,10 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
                         {phaseMap.get(p.phaseId)}
                       </span>
                     ) : (
-                      '—'
+                      <span className="inline-flex items-center gap-2.5">
+                        <WholeProjectIcon />
+                        {t('pay.noPhase')}
+                      </span>
                     )}
                   </TableCell>
                 )}
@@ -250,7 +261,7 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
       <ul className={cn('hidden divide-y @max-[40rem]:block', compact && '[&>li:nth-child(n+6)]:hidden')}>
         {rows.map((p) => {
           const phase = showPhase && p.phaseId ? phaseById.get(p.phaseId) : undefined
-          const phaseName = phase && p.phaseId ? phaseMap.get(p.phaseId) : undefined
+          const displayedPhaseName = showPhase ? (p.phaseId ? phaseMap.get(p.phaseId) : t('pay.noPhase')) : undefined
           const line = [who(p), sub(p)].filter(Boolean).join(' · ')
           if (compact) {
             // Paid (and approved) is the usual case and needs no label; anything else (waiting, turned down, an advance) is marked.
@@ -261,6 +272,8 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
                   <button type="button" aria-haspopup="dialog" aria-label={`${p.purpose}, ${money(p.amount)}`} onClick={() => setDetail(p)} className="absolute inset-0 outline-offset-[-2px]" />
                   {phase ? (
                     <PhaseIcon phase={phase} colour={phaseColour.get(p.phaseId!)} className="size-9 rounded-xl [&>svg]:size-[1.125rem]" />
+                  ) : showPhase ? (
+                    <WholeProjectIcon className="size-9 rounded-xl [&>svg]:size-[1.125rem]" />
                   ) : (
                     <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
                       <ReceiptText className="size-[1.125rem]" />
@@ -269,7 +282,7 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
                   <div className="grid min-w-0 flex-1 gap-0.5">
                     <span className="line-clamp-2 leading-snug font-semibold [overflow-wrap:anywhere] max-sm:text-[0.9375rem]">{p.purpose}</span>
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm text-muted-foreground max-sm:text-xs">{[formatDate(p.date, lang), phaseName ?? who(p)].filter(Boolean).join(' · ')}</span>
+                      <span className="truncate text-sm text-muted-foreground max-sm:text-xs">{[formatDate(p.date, lang), displayedPhaseName || who(p)].filter(Boolean).join(' · ')}</span>
                       {attachmentBadge(p)}
                     </span>
                   </div>
@@ -287,9 +300,13 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
               <div className="grid gap-2 px-4 py-3">
                 <button type="button" aria-haspopup="dialog" aria-label={`${p.purpose}, ${money(p.amount)}`} onClick={() => setDetail(p)} className="absolute inset-0 outline-offset-[-2px]" />
                 <div className="flex items-start gap-3">
-                  {phase && <PhaseIcon phase={phase} colour={phaseColour.get(p.phaseId!)} className="size-10 rounded-xl [&>svg]:size-5" />}
+                  {phase ? (
+                    <PhaseIcon phase={phase} colour={phaseColour.get(p.phaseId!)} className="size-10 rounded-xl [&>svg]:size-5" />
+                  ) : showPhase ? (
+                    <WholeProjectIcon className="size-10 rounded-xl [&>svg]:size-5" />
+                  ) : null}
                   <div className="grid min-w-0 flex-1 gap-0.5">
-                    {phaseName && <span className="text-xs font-medium tracking-wide text-muted-foreground">{phaseName}</span>}
+                    {displayedPhaseName && <span className="text-xs font-medium tracking-wide text-muted-foreground">{displayedPhaseName}</span>}
                     <span className="leading-snug font-semibold [overflow-wrap:anywhere]">{p.purpose}</span>
                     {line && <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{line}</span>}
                   </div>

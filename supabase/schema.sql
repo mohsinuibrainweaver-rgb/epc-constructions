@@ -352,7 +352,9 @@ alter table public.vendors add column if not exists bank_name text;
 -- older tables; nothing is removed. (The separate materials table is kept, so an older phone does not break.)
 alter table public.payments add column if not exists quantity numeric check (quantity > 0);
 alter table public.payments add column if not exists unit text check (unit in ('bag', 'kg', 'ton', 'piece', 'cft', 'sqft', 'rft', 'trip', 'box', 'litre', 'other'));
-alter table public.payments add column if not exists material_type text check (material_type in ('cement', 'bricks', 'steel', 'sand', 'gravel', 'tiles', 'plumbing', 'miscellaneous'));
+alter table public.payments add column if not exists material_type text;
+alter table public.payments drop constraint if exists payments_material_type_check;
+alter table public.payments add constraint payments_material_type_check check (material_type in ('cement', 'bricks', 'steel', 'sand', 'gravel', 'tiles', 'doorFrame', 'plumbing', 'miscellaneous'));
 
 -- One-time move of the old materials list: each line's quantity and unit go onto the payment it was created with, and the line is
 -- then marked deleted, so running this file again finds nothing left to move (a quantity removed later is never put back). Only

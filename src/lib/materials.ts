@@ -17,6 +17,7 @@ export function inferMaterialType(purpose: string): MaterialType {
   if (/nail|shopper|plaster of paris|pop\b/.test(s)) return 'miscellaneous'
   if (/cement|سیمنٹ/.test(s)) return 'cement'
   if (/brick|bricks|eent|ent|اینٹ|kh[iy]?nger/.test(s)) return 'bricks'
+  if (/door\s*frame|doorframe|chowkhat|chaukat|چوکھٹ/.test(s)) return 'doorFrame'
   if (/sariya|saria|steel|rebar|iron|سریا/.test(s)) return 'steel'
   if (/sand|rait|reti|ر[یي]ت/.test(s)) return 'sand'
   if (/bajri|gravel|crush|aggregate|geera|chips|بجری/.test(s)) return 'gravel'

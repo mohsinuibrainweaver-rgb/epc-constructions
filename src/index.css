@@ -436,6 +436,11 @@
     --mat-tint: #ede9fe;
     --mat-ink: #5b21b6;
   }
+  .mat-door-frame {
+    --mat-bar: #a16207;
+    --mat-tint: #fef3c7;
+    --mat-ink: #713f12;
+  }
   .mat-plumbing {
     --mat-bar: #0891b2;
     --mat-tint: #cffafe;
@@ -452,6 +457,7 @@
   .dark .mat-sand,
   .dark .mat-gravel,
   .dark .mat-tiles,
+  .dark .mat-door-frame,
   .dark .mat-plumbing,
   .dark .mat-miscellaneous {
     --mat-tint: color-mix(in oklab, var(--mat-bar) 24%, #141414);

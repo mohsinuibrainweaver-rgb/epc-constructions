@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Anvil, BrickWall, Boxes, CalendarDays, ChevronRight, Droplets, Grid2x2, Mountain, Package, Pencil, Plus, ReceiptText, Shapes, Trash2, Waves, type LucideIcon } from 'lucide-react'
+import { Anvil, BrickWall, Boxes, CalendarDays, ChevronRight, DoorOpen, Droplets, Grid2x2, Mountain, Package, Pencil, Plus, ReceiptText, Shapes, Trash2, Waves, type LucideIcon } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { CardHeading } from '@/components/CardHeading'
 import { Dialog, EmptyState, Field, PageHeader } from '@/components/common'
@@ -114,6 +114,7 @@ const TYPE_LOOK: Record<MaterialType, { icon: LucideIcon; tag: string }> = {
   sand: { icon: Waves, tag: 'mat-sand' },
   gravel: { icon: Mountain, tag: 'mat-gravel' },
   tiles: { icon: Grid2x2, tag: 'mat-tiles' },
+  doorFrame: { icon: DoorOpen, tag: 'mat-door-frame' },
   plumbing: { icon: Droplets, tag: 'mat-plumbing' },
   miscellaneous: { icon: Shapes, tag: 'mat-miscellaneous' },
 }

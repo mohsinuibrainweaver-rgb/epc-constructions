@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, FileText, FolderOpen, Images, LayoutGrid, List, ListFilter, Loader2, Mic, Pencil, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
+import { Check, FolderOpen, Images, LayoutGrid, List, ListFilter, Loader2, Pencil, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import audioFileIcon from '@/assets/file-types/audio.svg'
+import excelFileIcon from '@/assets/file-types/excel.svg'
+import defaultFileIcon from '@/assets/file-types/file.svg'
+import pdfFileIcon from '@/assets/file-types/pdf.svg'
+import powerpointFileIcon from '@/assets/file-types/powerpoint.svg'
+import videoFileIcon from '@/assets/file-types/video.svg'
+import wordFileIcon from '@/assets/file-types/word.svg'
+import zipFileIcon from '@/assets/file-types/zip.svg'
 import { useApp } from '@/app/AppContext'
 import { EmptyState, PageHeader } from '@/components/common'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -20,7 +28,7 @@ import type { Key } from '@/i18n/en'
 import { fileSize, formatDate, formatTime, money } from '@/lib/format'
 import { filesFromTransfer, sortFiles } from '@/lib/files'
 import { useObjectUrl } from '@/lib/image'
-import { attachmentMime, isAudio, PAYMENT_ACCEPT } from '@/lib/media'
+import { attachmentMime, extOfName, isAudioType, isVideoType, PAYMENT_ACCEPT } from '@/lib/media'
 import { documentItems, documentPhaseId, itemPhaseId, photoItems, receiptAsFile } from '@/lib/receipts'
 import { MediaPreview } from '@/components/FilePreview'
 import { ensureAttachmentBlob, ensureFileBlob } from '@/sync/engine'
@@ -29,6 +37,22 @@ type DeleteTarget = { id: string; title: string; recordType: 'projectFile' | 'at
 const WHOLE_PROJECT = '__whole-project__'
 
 const targetKey = (target: DeleteTarget) => `${target.recordType}:${target.id}`
+
+function DocumentTypeIcon({ name, mime }: { name?: string; mime?: string }) {
+  const ext = extOfName(name)
+  const type = (mime ?? '').toLowerCase()
+  let src = defaultFileIcon
+
+  if (ext === 'pdf' || type === 'application/pdf') src = pdfFileIcon
+  else if (['doc', 'docx', 'odt', 'rtf'].includes(ext) || type.includes('word') || type.includes('opendocument.text') || type.includes('rtf')) src = wordFileIcon
+  else if (['xls', 'xlsx', 'ods', 'csv'].includes(ext) || type.includes('excel') || type.includes('spreadsheet') || type === 'text/csv') src = excelFileIcon
+  else if (['ppt', 'pptx'].includes(ext) || type.includes('powerpoint') || type.includes('presentation')) src = powerpointFileIcon
+  else if (ext === 'zip' || type === 'application/zip') src = zipFileIcon
+  else if (isAudioType(mime)) src = audioFileIcon
+  else if (isVideoType(mime)) src = videoFileIcon
+
+  return <img src={src} alt="" aria-hidden="true" className="size-11 shrink-0 object-contain" />
+}
 
 function SelectableFileButton({
   selecting,
@@ -630,18 +654,23 @@ export function Files() {
                   <SelectableFileButton selecting={selecting} selected={Boolean(selectedTargets[targetKey(target)])} onSelect={() => toggleTarget(target)}
                     onOpen={() => (d.kind === 'upload' ? setViewing(d.file) : setViewingReceipt({ attachment: d.attachment, payment: d.payment }))}
                     className={`relative flex w-full items-center gap-3 p-4 pe-24 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${view === 'grid' ? 'min-h-28' : ''}`}>
-                    {d.kind === 'payment' && isAudio(d.attachment) ? (
-                      <Mic aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <FileText aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
-                    )}
+                    <DocumentTypeIcon
+                      name={d.kind === 'upload' ? d.file.name : d.attachment.name ?? d.attachment.path}
+                      mime={d.kind === 'upload' ? d.file.mime : attachmentMime(d.attachment)}
+                    />
                     <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="truncate font-semibold">{title}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-semibold">{title}</span>
+                        {d.kind === 'upload' && d.file.docType && (
+                          <Badge className="border-primary/10 bg-primary/5 text-primary/80">
+                            {t(`ftype.${d.file.docType}` as Key)}
+                          </Badge>
+                        )}
+                      </span>
                       <span className="truncate text-sm text-muted-foreground">
                         {[d.kind === 'payment' && d.attachment.name, phaseId && phaseLabel.get(phaseId), formatDate(d.date, lang), formatTime(new Date(d.createdAt), lang), size ? fileSize(size) : ''].filter(Boolean).join(' · ')}
                       </span>
                     </span>
-                    {d.kind === 'upload' && d.file.docType && <Badge variant="neutral">{t(`ftype.${d.file.docType}` as Key)}</Badge>}
                     {d.kind === 'payment' && (
                       <Badge variant="neutral">
                         <ReceiptText aria-hidden="true" />

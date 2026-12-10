@@ -496,6 +496,7 @@ export const en = {
   'materialType.sand': 'Sand / rait',
   'materialType.gravel': 'Bajri / gravel',
   'materialType.tiles': 'Tiles / marble',
+  'materialType.doorFrame': 'Door frame',
   'materialType.plumbing': 'Plumbing',
   'materialType.miscellaneous': 'Miscellaneous material',
 

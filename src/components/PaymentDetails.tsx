@@ -139,7 +139,7 @@ export function PaymentDetails({ payment, onClose }: { payment?: Payment; onClos
             <Row label={t('pay.date')}>
               <span className="tabular">{formatDate(p.date, lang)}</span>
             </Row>
-            {phase && <Row label={t('pay.phase')}>{phaseName(phase)}</Row>}
+            <Row label={t('pay.phase')}>{phase ? phaseName(phase) : t('pay.noPhase')}</Row>
             {who && <Row label={t('ledger.vendor')}>{who}</Row>}
             <Row label={t('pay.category')}>{[t(`cat.${p.category}` as Key), p.category === 'misc' && p.miscType ? t(`misc.${p.miscType}` as Key) : ''].filter(Boolean).join(' · ')}</Row>
             {p.category === 'material' && <Row label={t('mat.type')}>{t(`materialType.${materialTypeOf(p)}` as Key)}</Row>}

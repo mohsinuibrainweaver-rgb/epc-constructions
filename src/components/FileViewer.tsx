@@ -84,10 +84,10 @@ export function FileViewer({
       onClose={onClose}
       contentClassName={
         isPdf
-          ? '!h-dvh !max-h-none !w-screen !max-w-none grid-rows-[auto_minmax(0,1fr)_auto] rounded-none border-0 sm:!h-[calc(100dvh-1.5rem)] sm:!w-[calc(100vw-1.5rem)] sm:!max-h-none sm:!max-w-none sm:rounded-xl sm:border'
+          ? '!h-dvh !max-h-none !w-screen !max-w-none grid-rows-[auto_minmax(0,1fr)_auto] rounded-none border-0 sm:!h-[min(54rem,calc(100dvh-3rem))] sm:!w-[min(66rem,calc(100vw-3rem))] sm:!max-h-none sm:!max-w-none sm:rounded-xl sm:border'
           : undefined
       }
-      bodyClassName={isPdf ? 'min-h-0 !max-h-none overflow-hidden p-2 sm:p-3' : undefined}
+      bodyClassName={isPdf ? 'min-h-0 !max-h-none overflow-hidden bg-muted/45 p-3 sm:p-5' : undefined}
       footer={
         <>
           {openPayment ? (
@@ -151,9 +151,9 @@ export function FileViewer({
       ) : isPdf ? (
         url ? (
           <iframe
-            src={url}
+            src={`${url}#view=Fit`}
             title={`${file.title} preview`}
-            className="h-full min-h-0 w-full rounded-lg border bg-white"
+            className="mx-auto h-full min-h-0 w-full rounded-lg border bg-white shadow-lg"
           />
         ) : (
           <Loading label={t('files.loading')} />
