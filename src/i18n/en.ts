@@ -627,6 +627,7 @@ export const en = {
   'files.close': 'Close',
   'files.fetchFail': 'This file is not on this device yet and could not be downloaded. Check your connection and try again.',
   'files.loading': 'Loading the file…',
+  'files.previewFail': 'This file could not be previewed. You can still download and open it.',
   'files.count': '{count} files',
   'ftype.contract': 'Contract',
   'ftype.approval': 'Approval',

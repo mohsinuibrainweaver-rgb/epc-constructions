@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, ExternalLink, FileText, Loader2, Pencil, ReceiptText, Trash2 } from 'lucide-react'
+import { Document, Page, pdfjs } from 'react-pdf'
 import { useApp } from '@/app/AppContext'
 import { Dialog } from '@/components/common'
 import { useToast } from '@/components/Toast'
@@ -11,6 +12,10 @@ import { fileSize, formatDate } from '@/lib/format'
 import { useObjectUrl } from '@/lib/image'
 import { extOfName, isAudioType, isVideoType, normalizeMime } from '@/lib/media'
 import { ensureFileBlob } from '@/sync/engine'
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+
+const OfficePreview = lazy(() => import('@/components/file-previews/OfficePreview'))
 
 /** The file's blob: from this device, or downloaded the first time another person's upload is shown. */
 export function useFileBlob(file: ProjectFile | undefined, fetchBlob: (f: ProjectFile) => Promise<Blob | undefined> = ensureFileBlob): { blob?: Blob; failed: boolean } {
@@ -60,6 +65,10 @@ export function FileViewer({
   const isSound = !!file && (isAudioType(blob?.type) || isAudioType(file.mime))
   const isImage = !!file && !isVideo && (file.kind === 'photo' || file.mime.startsWith('image/'))
   const isPdf = !!file && (normalizeMime(blob?.type || file.mime) === 'application/pdf' || extOfName(file.name) === 'pdf')
+  const extension = extOfName(file?.name)
+  const isOffice = ['docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(extension)
+  const isText = ['txt', 'csv', 'rtf'].includes(extension)
+  const hasRichPreview = isPdf || isOffice || isText
 
   useEffect(() => {
     if (failed) toast.show({ kind: 'error', message: t('files.fetchFail') })
@@ -83,11 +92,11 @@ export function FileViewer({
       description={details.join(' · ')}
       onClose={onClose}
       contentClassName={
-        isPdf
+        hasRichPreview
           ? '!h-dvh !max-h-none !w-screen !max-w-none grid-rows-[auto_minmax(0,1fr)_auto] rounded-none border-0 sm:!h-[min(54rem,calc(100dvh-3rem))] sm:!w-[min(66rem,calc(100vw-3rem))] sm:!max-h-none sm:!max-w-none sm:rounded-xl sm:border'
           : undefined
       }
-      bodyClassName={isPdf ? 'min-h-0 !max-h-none overflow-hidden bg-muted/45 p-3 sm:p-5' : undefined}
+      bodyClassName={hasRichPreview ? 'min-h-0 !max-h-none overflow-hidden bg-muted/45 p-3 sm:p-5' : undefined}
       footer={
         <>
           {openPayment ? (
@@ -150,14 +159,20 @@ export function FileViewer({
         )
       ) : isPdf ? (
         url ? (
-          <iframe
-            src={`${url}#view=Fit`}
-            title={`${file.title} preview`}
-            className="mx-auto h-full min-h-0 w-full rounded-lg border bg-white shadow-lg"
-          />
+          <PdfPreview url={url} title={file.title} loadingLabel={t('files.loading')} errorLabel={t('files.previewFail')} />
         ) : (
           <Loading label={t('files.loading')} />
         )
+      ) : (isOffice || isText) && blob ? (
+        <Suspense fallback={<Loading label={t('files.loading')} />}>
+          <OfficePreview
+            blob={blob}
+            extension={extension}
+            fileName={file.name}
+            loadingLabel={t('files.loading')}
+            errorLabel={t('files.previewFail')}
+          />
+        </Suspense>
       ) : url ? (
         <div className="grid justify-items-start gap-3">
           <div className="flex items-center gap-3 text-muted-foreground">
@@ -176,6 +191,45 @@ export function FileViewer({
       )}
       {file.note && <p className="whitespace-pre-wrap">{file.note}</p>}
     </Dialog>
+  )
+}
+
+function PdfPreview({ url, title, loadingLabel, errorLabel }: { url: string; title: string; loadingLabel: string; errorLabel: string }) {
+  const host = useRef<HTMLDivElement>(null)
+  const [pageWidth, setPageWidth] = useState(640)
+  const [pageCount, setPageCount] = useState(0)
+
+  useEffect(() => {
+    const node = host.current
+    if (!node) return
+    const update = () => setPageWidth(Math.min(760, Math.max(240, node.clientWidth - 32)))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div ref={host} className="h-full min-h-0 overflow-auto rounded-lg border bg-muted/60 shadow-inner" aria-label={`${title} preview`}>
+      <Document
+        file={url}
+        onLoadSuccess={({ numPages }) => setPageCount(numPages)}
+        loading={<div className="grid min-h-64 place-items-center"><Loading label={loadingLabel} /></div>}
+        error={<p role="alert" className="grid min-h-64 place-items-center p-6 text-center text-sm text-danger">{errorLabel}</p>}
+        className="grid justify-items-center gap-4 p-4"
+      >
+        {Array.from({ length: pageCount }, (_, index) => (
+          <Page
+            key={index + 1}
+            pageNumber={index + 1}
+            width={pageWidth}
+            renderAnnotationLayer={false}
+            renderTextLayer={false}
+            className="overflow-hidden rounded-sm bg-white shadow-lg [&_canvas]:!h-auto [&_canvas]:max-w-full"
+          />
+        ))}
+      </Document>
+    </div>
   )
 }
 

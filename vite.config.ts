@@ -38,6 +38,22 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,woff}'],
+        // Office previews are optional and loaded only when a document is opened. The Excel worker is several MB,
+        // so keeping it out of the PWA precache preserves a small, fast install while it remains available online.
+        globIgnores: [
+          '**/OfficePreview-*.*',
+          '**/xlsx-worker-*.js',
+          '**/docx-import-worker-*.js',
+          '**/native-parser-worker-*.js',
+          '**/workbook-runtime-*.js',
+          '**/loader-*.js',
+          '**/payload-*.js',
+          '**/cousine-data-*.js',
+          '**/arimo-data-*.js',
+          '**/tinos-data-*.js',
+          '**/carlito-data-*.js',
+          '**/intos*-data-*.js',
+        ],
         navigateFallback: '/index.html',
         // Invite preview URLs are Vercel functions. Let them reach the network so link crawlers receive Open Graph HTML;
         // the app also has an /api/invite fallback route for phones still running an older service worker.

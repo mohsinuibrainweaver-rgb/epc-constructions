@@ -629,6 +629,7 @@ export const ur: Record<Key, string> = {
   'files.close': 'بند کریں',
   'files.fetchFail': 'یہ فائل ابھی اس ڈیوائس پر نہیں ہے اور ڈاؤن لوڈ نہیں ہو سکی۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔',
   'files.loading': 'فائل لوڈ ہو رہی ہے…',
+  'files.previewFail': 'اس فائل کا پری ویو نہیں کھل سکا۔ آپ اسے ڈاؤن لوڈ کر کے کھول سکتے ہیں۔',
   'files.count': '{count} فائلیں',
   'ftype.contract': 'معاہدہ',
   'ftype.approval': 'منظوری',
