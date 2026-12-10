@@ -158,8 +158,8 @@ export function FileViewer({
           <Loading label={t('files.loading')} />
         )
       ) : isPdf ? (
-        url ? (
-          <PdfPreview url={url} title={file.title} loadingLabel={t('files.loading')} errorLabel={t('files.previewFail')} />
+        blob ? (
+          <PdfPreview blob={blob} title={file.title} loadingLabel={t('files.loading')} errorLabel={t('files.previewFail')} />
         ) : (
           <Loading label={t('files.loading')} />
         )
@@ -194,7 +194,7 @@ export function FileViewer({
   )
 }
 
-function PdfPreview({ url, title, loadingLabel, errorLabel }: { url: string; title: string; loadingLabel: string; errorLabel: string }) {
+function PdfPreview({ blob, title, loadingLabel, errorLabel }: { blob: Blob; title: string; loadingLabel: string; errorLabel: string }) {
   const host = useRef<HTMLDivElement>(null)
   const [pageWidth, setPageWidth] = useState(640)
   const [pageCount, setPageCount] = useState(0)
@@ -212,7 +212,7 @@ function PdfPreview({ url, title, loadingLabel, errorLabel }: { url: string; tit
   return (
     <div ref={host} className="h-full min-h-0 overflow-auto rounded-lg border bg-muted/60 shadow-inner" aria-label={`${title} preview`}>
       <Document
-        file={url}
+        file={blob}
         onLoadSuccess={({ numPages }) => setPageCount(numPages)}
         loading={<div className="grid min-h-64 place-items-center"><Loading label={loadingLabel} /></div>}
         error={<p role="alert" className="grid min-h-64 place-items-center p-6 text-center text-sm text-danger">{errorLabel}</p>}
