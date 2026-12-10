@@ -5,6 +5,7 @@ import { Welcome } from './pages/Welcome'
 import { Home } from './pages/Home'
 import { useApp } from './app/AppContext'
 import { Button } from './components/ui/button'
+import { Loader2 } from 'lucide-react'
 import { isChunkError, recoverOnce, reloadFresh } from './pwa/recover'
 
 // Screens other than Home load on demand, which keeps the first load small on a phone.
@@ -56,10 +57,9 @@ function OwnerRolesGate() {
 
 function Loading() {
   return (
-    <div role="status" aria-busy="true" className="grid gap-4">
+    <div role="status" aria-busy="true" className="grid min-h-[50dvh] place-items-center">
       <span className="sr-only">Loading</span>
-      <div aria-hidden="true" className="h-10 w-48 animate-pulse rounded-lg bg-muted" />
-      <div aria-hidden="true" className="h-56 animate-pulse rounded-xl bg-muted" />
+      <Loader2 aria-hidden="true" className="size-7 animate-spin text-primary" />
     </div>
   )
 }
