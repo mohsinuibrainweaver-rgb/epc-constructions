@@ -126,7 +126,7 @@ export function EmptyState({
       {Icon && (
         <span
           aria-hidden="true"
-          className={cn('glass-tile mb-3 grid shrink-0 place-items-center', compact ? 'size-10 rounded-xl' : 'size-14 rounded-2xl')}
+          className={cn('glass-tile mb-3 grid shrink-0 place-items-center shadow-none', compact ? 'size-10 rounded-xl' : 'size-14 rounded-2xl')}
         >
           <Icon className={compact ? 'size-5' : 'size-7'} strokeWidth={1.75} />
         </span>

@@ -391,14 +391,30 @@
     --mesh-c3: #d5ebe8;
     --mesh-c4: #f4fbf7;
   }
+  .kpi-mesh-rose {
+    --mesh-c1: #f4d3dc;
+    --mesh-c2: #f9e4e8;
+    --mesh-c3: #efd8ea;
+    --mesh-c4: #fff6f8;
+  }
+  .kpi-mesh-sky {
+    --mesh-c1: #cfe3f7;
+    --mesh-c2: #e1eefb;
+    --mesh-c3: #d3e8ef;
+    --mesh-c4: #f4f9ff;
+  }
   .kpi-mesh-champagne,
   .kpi-mesh-amethyst,
-  .kpi-mesh-emerald {
+  .kpi-mesh-emerald,
+  .kpi-mesh-rose,
+  .kpi-mesh-sky {
     border-color: rgb(23 32 51 / 0.08);
   }
   .dark .kpi-mesh-champagne,
   .dark .kpi-mesh-amethyst,
-  .dark .kpi-mesh-emerald {
+  .dark .kpi-mesh-emerald,
+  .dark .kpi-mesh-rose,
+  .dark .kpi-mesh-sky {
     border-color: rgb(255 255 255 / 0.1);
   }
   /*

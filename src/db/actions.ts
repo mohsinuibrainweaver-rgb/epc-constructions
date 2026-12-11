@@ -159,15 +159,27 @@ function documentName(blob: Blob): string | undefined {
   return name && (isDocumentName(name) || isAudioName(name)) ? cleanFileName(name) : undefined
 }
 
+/**
+ * Saves a payment (and the files that come with it) in one step.
+ *
+ * `createOnce` is for a new payment whose id was made before the first save attempt: saving the same id again (a retry after a
+ * slow or failed answer, a double tap) does nothing and returns that id, so a payment is never created twice. The check and the write
+ * are in one transaction, so two saves at the same moment cannot both pass the check.
+ */
 export async function savePayment(
   input: PaymentInput,
   newFiles: Blob[],
   removeAttachmentIds: string[],
+  options: { createOnce?: boolean } = {},
 ): Promise<string> {
   const t = now()
   const id = input.id ?? uid()
   await db.transaction('rw', db.payments, db.attachments, async () => {
-    if (input.id) {
+    if (options.createOnce) {
+      // An earlier attempt already saved it (payment and files were written together): nothing more to do.
+      if (await db.payments.get(id)) return
+      await db.payments.add({ ...input, id, createdAt: t, updatedAt: t })
+    } else if (input.id) {
       await db.payments.update(id, { ...input, updatedAt: t })
     } else {
       await db.payments.add({ ...input, id, createdAt: t, updatedAt: t })

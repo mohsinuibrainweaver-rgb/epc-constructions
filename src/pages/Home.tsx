@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, Building2, CalendarClock, HandCoins, Layers3, type LucideIcon, ReceiptText, Target, Wallet } from 'lucide-react'
+import { ArrowUpRight, Building2, CalendarCheck, CalendarClock, HandCoins, Layers3, type LucideIcon, ReceiptText, Target, Wallet } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useApp } from '@/app/AppContext'
 import { CardHeading } from '@/components/CardHeading'
@@ -135,7 +135,9 @@ export function Home() {
         </Link>
       </div>
       {planned.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-muted-foreground max-sm:text-[0.8125rem]">{t('home.dueEmpty')}</p>
+        <div className="flex flex-1 flex-col justify-center border-t">
+          <EmptyState icon={CalendarCheck} title={t('home.dueEmptyTitle')} body={t('home.dueEmpty')} />
+        </div>
       ) : (
         <ul className="divide-y border-t">
           {planned.slice(0, dueAll ? 8 : 3).map((p) => (
@@ -183,7 +185,7 @@ export function Home() {
         title={project.name}
         subtitle={project.location || undefined}
         phoneTitleHidden
-        subtitleClassName="max-sm:text-sm"
+        subtitleClassName="text-sm"
         leading={
           <span className="grid size-14 overflow-hidden rounded-full bg-secondary text-primary shadow-sm ring-1 ring-border sm:size-16">
             {projectImageUrl ? (

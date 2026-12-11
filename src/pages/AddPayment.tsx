@@ -6,6 +6,10 @@ import { useApp } from '@/app/AppContext'
 import { Field, GroupField } from '@/components/common'
 import { useToast } from '@/components/Toast'
 import { VendorDialog } from '@/components/VendorDialog'
+import { VoicePayment } from '@/components/VoicePayment'
+import { VoiceConfirm } from '@/components/VoiceConfirm'
+import { clearVoiceDraft } from '@/lib/voiceSession'
+import type { VoiceParsed } from '@/lib/voicePayment'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dropdown } from '@/components/ui/dropdown'
@@ -13,7 +17,7 @@ import { ViewTabs } from '@/components/ui/tabs'
 import { IconTile } from '@/components/CardHeading'
 import { Textarea } from '@/components/ui/textarea'
 import { ApprovalNotice } from '@/components/ApprovalActions'
-import { db } from '@/db/db'
+import { db, uid } from '@/db/db'
 import { binPayment, restorePayment, savePayment } from '@/db/actions'
 import { canChangePayment } from '@/lib/permissions'
 import { useAttachments, useContracts, usePayments, usePhases, useTransfers, useVendors } from '@/db/hooks'
@@ -190,6 +194,12 @@ export function AddPayment() {
   const [dup, setDup] = useState(false)
   const [vendorOpen, setVendorOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  // A new payment gets its id now, before the first save attempt, so saving it again (a retry, a double tap) can never make a second one.
+  const draftId = useRef(uid())
+  const saving = useRef(false)
+  const [voiceFilled, setVoiceFilled] = useState(false)
+  const [voiceKey, setVoiceKey] = useState(0)
+  const [confirmVoice, setConfirmVoice] = useState<{ confirmed: boolean; addAnother: boolean } | null>(null)
 
   // Fill the form once when editing an existing payment.
   const [loaded, setLoaded] = useState(false)
@@ -276,6 +286,35 @@ export function AddPayment() {
       if (!unitChosen && !quantity) setUnit(known.unit)
       if (!materialType) setMaterialType(materialTypeOf(known))
     }
+  }
+
+  /** What was said (see VoicePayment): fills the form, keeps anything not mentioned, and leaves the checking and saving to the person. */
+  const applyVoice = (v: VoiceParsed) => {
+    setVoiceFilled(true)
+    if (v.vendorId) pickVendor(v.vendorId)
+    if (v.category) {
+      setMisc(false)
+      setCategory(v.category)
+      touched.current.add('category')
+    }
+    if (v.materialType) setMaterialType(v.materialType)
+    if (v.amount !== undefined) {
+      let e = solveEntry({ amount: '', quantity: '', rate: '', byRate: false }, 'amount', String(v.amount))
+      if (v.quantity && v.unit) {
+        e = solveEntry(e, 'quantity', String(v.quantity))
+        setUnit(v.unit)
+        setUnitChosen(true)
+      }
+      setAmount(e.amount)
+      setQuantity(e.quantity)
+      setRate(e.rate)
+      setByRate(false)
+    }
+    if (v.purpose) setPurpose(v.purpose)
+    if (v.phaseId) setPhaseId(v.phaseId)
+    if (v.mode) setMode(v.mode)
+    if (v.date) setDate(v.date)
+    setErrors({})
   }
 
   /** Choosing a contract fills in its vendor and phase when those are still empty. */
@@ -445,12 +484,15 @@ export function AddPayment() {
       setBankName('')
       setBankAccount('')
     }
+    draftId.current = uid()
+    setVoiceFilled(false)
+    setVoiceKey((k) => k + 1)
     window.scrollTo({ top: 0 })
     requestAnimationFrame(() => document.getElementById('amount')?.focus())
   }
 
-  const submit = async (confirmed = false, addAnother = false) => {
-    if (!project || busy || locked) return
+  const submit = async (confirmed = false, addAnother = false, voiceOk = false) => {
+    if (!project || busy || locked || saving.current) return
     addAnotherRef.current = addAnother
     const bankValue = (typed: string, saved: string | null | undefined): string | null | undefined =>
       mode === 'bank' && typed.trim() ? typed.trim() : saved ? null : undefined
@@ -485,11 +527,18 @@ export function AddPayment() {
       }
     }
 
+    // A payment filled in by voice is read back and confirmed before it is saved.
+    if (!edit && voiceFilled && !voiceOk) {
+      setConfirmVoice({ confirmed, addAnother })
+      return
+    }
+
+    saving.current = true
     setBusy(true)
     try {
       await savePayment(
         {
-          id,
+          id: id ?? draftId.current,
           projectId: project.id,
           date,
           amount: amt,
@@ -520,7 +569,9 @@ export function AddPayment() {
         },
         newFiles.map((f) => f.blob),
         removed,
+        { createOnce: !edit },
       )
+      clearVoiceDraft(project.id)
       if (!misc) rememberCategory(category)
       if (addAnother && !edit) {
         toast.show({ kind: 'success', message: navigator.onLine ? t('pay.savedNext') : t('pay.savedLocal') })
@@ -533,8 +584,9 @@ export function AddPayment() {
         goBack()
       }
     } catch {
-      toast.show({ kind: 'error', message: t('err.generic'), actionLabel: t('common.retry'), onAction: () => void submit(confirmed, addAnother) })
+      toast.show({ kind: 'error', message: t('err.generic'), actionLabel: t('common.retry'), onAction: () => void submit(confirmed, addAnother, voiceOk) })
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -591,6 +643,8 @@ export function AddPayment() {
           {t('pay.locked')}
         </p>
       )}
+
+      {!edit && !locked && project && <VoicePayment key={voiceKey} projectId={project.id} vendors={vendors} phases={phases.map((p) => ({ id: p.id, name: phaseName(p) }))} onApply={applyVoice} />}
 
       <GroupField label={t('pay.kind')}>
         {(labelId) => (
@@ -1021,6 +1075,24 @@ export function AddPayment() {
         </Field>
       </FormSection>
 
+      <VoiceConfirm
+        open={confirmVoice !== null}
+        busy={busy}
+        rows={[
+          { label: t('pay.amount'), value: money(parseAmount(amount)) },
+          ...(vendorName || payee.trim() ? [{ label: t('pay.vendor'), value: vendorName || payee.trim() }] : []),
+          { label: t('pay.purpose'), value: purpose.trim() || '—' },
+          ...(phaseId ? [{ label: t('pay.phase'), value: phases.find((ph) => ph.id === phaseId) ? phaseName(phases.find((ph) => ph.id === phaseId)!) : '' }] : []),
+          { label: t('pay.mode'), value: t(mode === 'cash' ? 'mode.cash' : 'mode.bank') },
+          { label: t('pay.date'), value: formatDate(date, lang) },
+        ]}
+        onClose={() => setConfirmVoice(null)}
+        onConfirm={() => {
+          const c = confirmVoice
+          setConfirmVoice(null)
+          if (c) void submit(c.confirmed, c.addAnother, true)
+        }}
+      />
       {dup && !locked && (
         <div role="alert" className="flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-sm font-semibold text-warning">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

@@ -11,10 +11,13 @@ import { updateProject } from '@/db/actions'
 import type { Payment, Phase } from '@/db/types'
 import { groupDigits, money, parseAmount } from '@/lib/format'
 import { budgetOutlook, percent, type BudgetOutlook as Outlook } from '@/lib/stats'
-import { MESH_TILE, meshCard } from '@/lib/mesh'
+import { MESH_TILE, kpiMeshCard, type KpiTint } from '@/lib/mesh'
 import { cn } from '@/lib/utils'
 
 /** The sentence about the phases nobody has priced yet: how much room the budget leaves for them. */
+/** One Executive Pastel mesh per part of the money, so the five cards are told apart at a glance. */
+const SEGMENT_TINT: Record<string, KpiTint> = { done: 'emerald', open: 'champagne', outside: 'rose', expected: 'sky', room: 'amethyst' }
+
 function roomText(o: Outlook, t: ReturnType<typeof useApp>['t']): string | undefined {
   if (o.headroom === undefined) return undefined
   if (o.headroom >= 0) {
@@ -115,19 +118,19 @@ export function BudgetOutlookCard({ phases, payments }: { phases: Phase[]; payme
 
   return (
     <Card className="gap-3 p-4 max-sm:border-0 max-sm:bg-transparent max-sm:bg-none max-sm:p-0 max-sm:shadow-none">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <CardHeading icon={Gauge}>{t('outlook.title')}</CardHeading>
-        <span className="text-sm text-muted-foreground">{t('outlook.done', { done: o.done, total: o.total })}</span>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-base">{o.budget ? t('outlook.spentOf', { spent: money(o.spent), budget: money(o.budget), pct: percent(o.spent, o.budget) }) : t('outlook.spentOnly', { spent: money(o.spent) })}</p>
         {canEdit && (
           <Button type="button" size="sm" variant="outline" onClick={() => setDialog(true)}>
             <Pencil aria-hidden="true" />
             {o.budget ? t('outlook.change') : t('outlook.setBudgetBtn')}
           </Button>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-base">{o.budget ? t('outlook.spentOf', { spent: money(o.spent), budget: money(o.budget), pct: percent(o.spent, o.budget) }) : t('outlook.spentOnly', { spent: money(o.spent) })}</p>
+        <span className="text-sm text-muted-foreground">{t('outlook.done', { done: o.done, total: o.total })}</span>
       </div>
 
       {segments.length > 0 && (
@@ -157,19 +160,19 @@ export function BudgetOutlookCard({ phases, payments }: { phases: Phase[]; payme
             )}
           </ul>
           <ul className="max-sm:hidden grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]">
-            {segments.map((s, i) => (
+            {segments.map((s) => (
               <li
                 key={s.key}
                 onMouseEnter={() => setHot(s.key)}
                 onMouseLeave={() => setHot(null)}
-                className={cn('grid content-between gap-3 rounded-xl border p-2.5 transition-shadow sm:p-3', meshCard(i), hot === s.key && 'shadow-sm ring-2 ring-primary/40')}
+                className={cn('grid content-between gap-3 rounded-xl border p-2.5 transition-shadow sm:p-3', kpiMeshCard(SEGMENT_TINT[s.key]), hot === s.key && 'shadow-sm ring-2 ring-primary/40')}
               >
                 <span className="flex items-start justify-between gap-2">
                   <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg', MESH_TILE)}>
                     <s.Icon className="size-[1.125rem]" />
                   </span>
                   {share(s.amount) && (
-                    <span className="tabular rounded-full bg-white/60 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-muted-foreground dark:bg-white/10">
+                    <span className="tabular rounded-full bg-white px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-muted-foreground shadow-sm dark:bg-white/10 dark:shadow-none">
                       <span aria-hidden="true">{share(s.amount)}</span>
                       <span className="sr-only">{t('outlook.share', { pct: share(s.amount) ?? '' })}</span>
                     </span>
@@ -206,7 +209,6 @@ export function BudgetOutlookCard({ phases, payments }: { phases: Phase[]; payme
       ) : (
         <p className="text-sm text-muted-foreground">{t('outlook.setBudget')}</p>
       )}
-      {(o.unpriced > 0 || o.estimatedLeft > 0) && o.projectedLow > 0 && <p className="mt-1 border-t pt-3 text-sm text-muted-foreground sm:-mx-4 sm:-mb-4 sm:px-4 sm:pb-3">{t('outlook.atLeast', { amount: money(o.projectedLow) })}</p>}
 
       <BudgetDialog open={dialog} phases={phases} payments={payments} onClose={() => setDialog(false)} />
     </Card>
