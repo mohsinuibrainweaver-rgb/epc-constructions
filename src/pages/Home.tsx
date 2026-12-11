@@ -124,7 +124,7 @@ export function Home() {
     )
 
   const dueCard = canViewPlans ? (
-    <Card className={cn('gap-0 overflow-hidden py-0 md:order-none md:col-span-6 md:col-start-1 md:row-start-2', urgent ? 'max-md:order-3' : 'max-md:order-7')} aria-labelledby="due-title">
+    <Card className={cn('gap-0 overflow-hidden py-0 md:order-none md:col-span-6 md:col-start-7 md:row-start-2', urgent ? 'max-md:order-3' : 'max-md:order-7')} aria-labelledby="due-title">
       <div className="flex flex-wrap items-center justify-between gap-x-3 p-4">
         <CardHeading icon={CalendarClock} id="due-title" className="max-sm:text-base">
           {t('home.due')}
@@ -263,7 +263,7 @@ export function Home() {
 
         {!urgent && dueCard}
 
-        {canViewPhases && <Card className="gap-0 overflow-hidden py-0 max-md:order-8 md:col-span-6 md:col-start-7 md:row-start-2" aria-labelledby="ph-title">
+        {canViewPhases && <Card className="gap-0 overflow-hidden py-0 max-md:order-8 md:col-span-6 md:col-start-1 md:row-start-2" aria-labelledby="ph-title">
           <div className="flex flex-wrap items-center justify-between gap-x-3 p-4">
             <CardHeading icon={Layers3} id="ph-title" className="max-sm:text-base">
               {t('home.phaseProgress')}
@@ -272,9 +272,9 @@ export function Home() {
               {t('home.viewAll')}
             </Link>
           </div>
-          <div className="grid gap-4 border-t p-4">
+          <div className="grid divide-y border-t">
             {progress.rows.map(({ phase: ph, spent: s, budget: b, pct, done, state }) => (
-              <Link key={ph.id} to={`/phases/${ph.id}`} className="grid gap-1.5 rounded-md max-md:nth-[n+5]:hidden">
+              <Link key={ph.id} to={`/phases/${ph.id}`} className="grid gap-1.5 px-4 py-4 max-md:nth-[n+5]:hidden">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-sm max-sm:text-[0.8125rem]">
                   <span className="font-semibold">{phaseName(ph)}</span>
                   <span className="tabular ms-auto whitespace-nowrap text-muted-foreground">
@@ -293,7 +293,7 @@ export function Home() {
                 )}
               </Link>
             ))}
-            {progress.notStarted > 0 && <p className="text-sm text-muted-foreground max-sm:text-xs">{t('home.phasesNotStarted', { count: progress.notStarted })}</p>}
+            {progress.notStarted > 0 && <p className="px-4 py-3 text-sm text-muted-foreground max-sm:text-xs">{t('home.phasesNotStarted', { count: progress.notStarted })}</p>}
           </div>
         </Card>}
       </div>

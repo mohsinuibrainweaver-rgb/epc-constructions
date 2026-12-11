@@ -26,6 +26,27 @@ const cases: [string, Record<string, unknown>][] = [
   ['۵۰ ہزار آج نقد', { amount: 50000, date: '2026-12-11', mode: 'cash' }],
   ['pachas hazar aaj cash', { amount: 50000, date: '2026-12-11', mode: 'cash' }],
   ['hello there', {}],
+  // Urdu script: any number up to 99, fractions, and the Urdu words for the rest of the payment
+  ['پینتالیس ہزار روپے اعوان اسٹیل کو سریا کے', { amount: 45000, vendorId: 'v1', materialType: 'steel', category: 'material' }],
+  ['ایک لاکھ بیس ہزار', { amount: 120000 }],
+  ['ڈیڑھ لاکھ نقد', { amount: 150000, mode: 'cash' }],
+  ['ڈھائی لاکھ', { amount: 250000 }],
+  ['ساڑھے تین ہزار', { amount: 3500 }],
+  ['سوا لاکھ', { amount: 125000 }],
+  ['اکتیس ہزار پانچ سو', { amount: 31500 }],
+  ['ننانوے ہزار', { amount: 99000 }],
+  ['دو دن پہلے پچاس ہزار جاز کیش سے', { amount: 50000, date: '2026-12-09', mode: 'bank' }],
+  ['بینک ٹرانسفر سے دس ہزار فاؤنڈیشن کے لیے', { amount: 10000, mode: 'bank', phaseId: 'p1' }],
+  ['اسماعیل کو بیس ہزار مزدوری', { amount: 20000, vendorId: 'v3', category: 'labour' }],
+  ['۵ دسمبر کو بارہ ہزار اینٹ', { amount: 12000, date: '2026-12-05', materialType: 'bricks' }],
+  ['تین سو بوری سیمنٹ پانچ لاکھ', { amount: 500000, quantity: 300, unit: 'bag', materialType: 'cement' }],
+  // Roman Urdu
+  ['sade teen hazar cash', { amount: 3500, mode: 'cash' }],
+  ['dedh lakh Ismail ko', { amount: 150000, vendorId: 'v3' }],
+  ['do din pehle pachees hazar', { amount: 25000, date: '2026-12-09' }],
+  ['Awan Steel ko ikyawan hazar', { amount: 51000, vendorId: 'v1' }],
+  // Urdu and English in one sentence, as people really speak
+  ['aaj 40 ہزار Awan Steel کو sariya کے bank transfer', { amount: 40000, vendorId: 'v1', mode: 'bank', date: '2026-12-11' }],
 ]
 
 let failed = 0

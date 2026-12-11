@@ -39,6 +39,28 @@ const SMALL: Record<string, number> = {
   // Urdu script
   ایک: 1, دو: 2, تین: 3, چار: 4, پانچ: 5, چھ: 6, سات: 7, آٹھ: 8, نو: 9, دس: 10, بیس: 20, تیس: 30, چالیس: 40, پچاس: 50, ساٹھ: 60, ستر: 70, اسی: 80, نوے: 90,
 }
+// Urdu numbers up to 99 are all irregular words, so every one is listed (Urdu script, then the common Roman spellings).
+const URDU_NUMBERS: Record<number, string> = {
+  1: 'ایک ek', 2: 'دو do', 3: 'تین teen', 4: 'چار char chaar', 5: 'پانچ panch paanch', 6: 'چھ chhe chhay chay', 7: 'سات saat', 8: 'آٹھ aath', 9: 'نو nau', 10: 'دس das',
+  11: 'گیارہ gyarah gyara', 12: 'بارہ barah bara', 13: 'تیرہ terah tera', 14: 'چودہ chaudah chauda', 15: 'پندرہ pandrah pandra', 16: 'سولہ solah sola', 17: 'سترہ satrah satra', 18: 'اٹھارہ atharah athara', 19: 'انیس unnees unnis unees', 20: 'بیس bees',
+  21: 'اکیس ikkees ikees', 22: 'بائیس baees baaees', 23: 'تئیس teyees teis', 24: 'چوبیس chaubees chobees', 25: 'پچیس pachees pachis', 26: 'چھبیس chhabbees chabbees', 27: 'ستائیس sattaees sataees', 28: 'اٹھائیس athaaees athaees', 29: 'انتیس untees unatees', 30: 'تیس tees',
+  31: 'اکتیس ikattees ikatees iktees', 32: 'بتیس battees batees', 33: 'تینتیس taintees tentees', 34: 'چونتیس chauntees', 35: 'پینتیس paintees', 36: 'چھتیس chhattees chattees', 37: 'سینتیس saintees', 38: 'اڑتیس artees', 39: 'انتالیس untalees unchalees', 40: 'چالیس chalis chalees',
+  41: 'اکتالیس iktalees', 42: 'بیالیس bayalees byalees', 43: 'تینتالیس taintalees', 44: 'چوالیس chawalees chaualees', 45: 'پینتالیس paintalees', 46: 'چھیالیس chhiyalees', 47: 'سینتالیس saintalees', 48: 'اڑتالیس artalees', 49: 'انچاس unchaas', 50: 'پچاس pachas',
+  51: 'اکیاون ikyawan ikyaavan', 52: 'باون bawan baawan', 53: 'ترپن tirpan', 54: 'چون chauwan chauvan', 55: 'پچپن pachpan', 56: 'چھپن chhappan chappan', 57: 'ستاون sattawan', 58: 'اٹھاون athawan', 59: 'انسٹھ unsath', 60: 'ساٹھ saath sath',
+  61: 'اکسٹھ iksath', 62: 'باسٹھ basath baasath', 63: 'ترسٹھ tirsath', 64: 'چونسٹھ chausath', 65: 'پینسٹھ painsath', 66: 'چھیاسٹھ chhiyasath', 67: 'سڑسٹھ sarsath', 68: 'اڑسٹھ arsath', 69: 'انہتر unhattar', 70: 'ستر sattar',
+  71: 'اکہتر ikhattar', 72: 'بہتر bahattar', 73: 'تہتر tihattar', 74: 'چوہتر chauhattar', 75: 'پچھتر pachattar', 76: 'چھہتر chhihattar', 77: 'ستتر satattar', 78: 'اٹھہتر athattar', 79: 'انیاسی unyasi', 80: 'اسی assi',
+  81: 'اکیاسی ikyasi', 82: 'بیاسی bayasi', 83: 'تراسی tirasi', 84: 'چوراسی chaurasi', 85: 'پچاسی pachasi', 86: 'چھیاسی chhiyasi', 87: 'ستاسی sattasi', 88: 'اٹھاسی athasi', 89: 'نواسی nawasi', 90: 'نوے nabbe',
+  91: 'اکانوے ikyanve ikyanwe', 92: 'بانوے baanve banwe', 93: 'ترانوے tiranve', 94: 'چورانوے chauranve', 95: 'پچانوے pachanve', 96: 'چھیانوے chhiyanve', 97: 'ستانوے sattanve', 98: 'اٹھانوے athanve', 99: 'ننانوے ninyanve ninnanve',
+}
+for (const [n, words] of Object.entries(URDU_NUMBERS)) for (const w of words.split(' ')) SMALL[w] = Number(n)
+
+// Spoken fractions: "dedh lakh" is 1.5 lakh, "dhai hazar" 2.5 thousand, "sawa lakh" 1.25 lakh, "sade teen hazar" 3.5 thousand, "pone char" 3.75.
+const WHOLE_AND_PART: Record<string, number> = { dedh: 1.5, derh: 1.5, ڈیڑھ: 1.5, dhai: 2.5, dhaai: 2.5, ڈھائی: 2.5 }
+const PLUS_HALF = new Set(['sade', 'saadhe', 'sarhe', 'ساڑھے'])
+const MINUS_QUARTER = new Set(['pone', 'paune', 'poune', 'پونے'])
+const QUARTER_MORE = new Set(['sawa', 'sava', 'سوا'])
+const isFractionWord = (s: string): boolean => s in WHOLE_AND_PART || PLUS_HALF.has(s) || MINUS_QUARTER.has(s) || QUARTER_MORE.has(s)
+
 const HUNDRED = new Set(['hundred', 'sau', 'سو'])
 const SCALE: Record<string, number> = {
   thousand: 1e3, hazar: 1e3, hazaar: 1e3, hajar: 1e3, ہزار: 1e3,
@@ -63,6 +85,8 @@ const UNIT_WORDS: Record<string, MaterialUnit> = {
 const MONTHS: Record<string, number> = {
   january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3, april: 4, apr: 4, may: 5, june: 6, jun: 6, july: 7, jul: 7, august: 8, aug: 8, september: 9, sep: 9, sept: 9,
   october: 10, oct: 10, november: 11, nov: 11, december: 12, dec: 12,
+  // Urdu and Roman Urdu
+  جنوری: 1, janwari: 1, فروری: 2, farwari: 2, مارچ: 3, اپریل: 4, مئی: 5, جون: 6, جولائی: 7, julai: 7, اگست: 8, agast: 8, ستمبر: 9, sitambar: 9, اکتوبر: 10, aktubar: 10, نومبر: 11, navambar: 11, دسمبر: 12, disambar: 12,
 }
 
 // Whole spoken words that name a material (the ledger's own classifier looks inside words, which is wrong for loose speech such as "thousand").
@@ -77,8 +101,8 @@ const MATERIAL_WORDS: Record<string, MaterialType> = {
   chowkhat: 'doorFrame', chaukat: 'doorFrame', doorframe: 'doorFrame', چوکھٹ: 'doorFrame',
 }
 
-const BANK_WORDS = new Set(['bank', 'transfer', 'online', 'cheque', 'check', 'easypaisa', 'jazzcash', 'raast', 'account', 'بینک', 'ٹرانسفر', 'آن', 'چیک'])
-const CASH_WORDS = new Set(['cash', 'naqd', 'نقد', 'کیش'])
+const BANK_WORDS = new Set(['bank', 'transfer', 'online', 'cheque', 'check', 'easypaisa', 'jazzcash', 'jazz', 'raast', 'account', 'بینک', 'ٹرانسفر', 'آن', 'لائن', 'چیک', 'جاز', 'ایزی', 'پیسہ', 'اکاؤنٹ'])
+const CASH_WORDS = new Set(['cash', 'naqd', 'naqdi', 'nakad', 'نقد', 'نقدی', 'کیش'])
 
 const CATEGORY_RULES: { category: Category; re: RegExp }[] = [
   { category: 'labour', re: /\b(labou?r|mazdoor|mazdur|mistri|mason|wages?|dihari|daily wage|carpenter|electrician|plumber|painter)\b|مزدور|مستری|دیہاڑی|مزدوری/i },
@@ -90,10 +114,17 @@ const CATEGORY_RULES: { category: Category; re: RegExp }[] = [
 const FILLER = new Set([
   'paid', 'pay', 'payment', 'gave', 'give', 'given', 'spent', 'spend', 'add', 'new', 'record', 'to', 'for', 'of', 'the', 'a', 'an', 'in', 'on', 'via', 'by', 'through', 'from', 'my', 'with', 'and', 'at', 'was', 'is', 'ago', 'days', 'day',
   'today', 'yesterday', 'ko', 'ka', 'ki', 'ke', 'ne', 'kiya', 'diya', 'di', 'diye', 'ada', 'aur', 'aaj', 'kal', 'liye', 'se', 'mein', 'main', 'rs', 'rupees', 'rupee', 'pkr',
-  'ادا', 'کیے', 'کیا', 'دیے', 'دیئے', 'دیا', 'کو', 'کا', 'کی', 'کے', 'نے', 'کے', 'لیے', 'کیلئے', 'سے', 'میں', 'اور', 'آج', 'کل', 'روپے',
+  'din', 'pehle', 'pehlay', 'دن', 'پہلے', 'ہوئے', 'huye', 'hue', 'ادا', 'کیے', 'کیا', 'دیے', 'دیئے', 'دیا', 'کو', 'کا', 'کی', 'کے', 'نے', 'کے', 'لیے', 'کیلئے', 'سے', 'میں', 'اور', 'آج', 'کل', 'روپے',
 ])
 
-const norm = (s: string): string => s.replace(/[۰-۹٠-٩]/g, (d) => URDU_DIGITS[d]).toLowerCase()
+// The browser's Urdu recognition mixes look-alike letters ("ي"/"ی", "ك"/"ک"), and may add marks; bring them to one spelling.
+const ARABIC_VARIANTS: Record<string, string> = { ي: 'ی', ى: 'ی', ك: 'ک', ۃ: 'ہ', ە: 'ہ', ۓ: 'ے' }
+const norm = (s: string): string =>
+  s
+    .replace(/[\u064B-\u065F\u0670\u200c\u200d]/g, '')
+    .replace(/[يىكۃەۓ]/g, (c) => ARABIC_VARIANTS[c])
+    .replace(/[۰-۹٠-٩]/g, (d) => URDU_DIGITS[d])
+    .toLowerCase()
 
 type Token = { text: string; used: boolean }
 
@@ -103,7 +134,7 @@ function tokenize(text: string): Token[] {
 }
 
 const isDigits = (s: string): boolean => /^\d/.test(s)
-const isNumberWord = (s: string): boolean => isDigits(s) || s in SMALL || HUNDRED.has(s) || s in SCALE
+const isNumberWord = (s: string): boolean => isDigits(s) || s in SMALL || HUNDRED.has(s) || s in SCALE || isFractionWord(s)
 
 interface Run {
   start: number
@@ -125,13 +156,26 @@ function numberRuns(tokens: Token[]): Run[] {
     let total = 0
     let cur = 0
     let sawNumber = false
+    let bonus = 0 // "sade" (+½) or "pone" (-¼) waits for the number it belongs to
     while (i < tokens.length) {
       const x = tokens[i].text
       if (isDigits(x)) {
-        cur += parseFloat(x)
+        cur += parseFloat(x) + bonus
+        bonus = 0
         sawNumber = true
       } else if (x in SMALL) {
-        cur += SMALL[x]
+        cur += SMALL[x] + bonus
+        bonus = 0
+        sawNumber = true
+      } else if (x in WHOLE_AND_PART) {
+        cur += WHOLE_AND_PART[x]
+        sawNumber = true
+      } else if (PLUS_HALF.has(x)) bonus = 0.5
+      else if (MINUS_QUARTER.has(x)) bonus = -0.25
+      else if (QUARTER_MORE.has(x)) {
+        const next = tokens[i + 1]?.text
+        if (next && (next in SCALE || HUNDRED.has(next))) cur += 1.25
+        else bonus = 0.25
         sawNumber = true
       } else if (HUNDRED.has(x)) {
         cur = (cur || 1) * 100
@@ -168,19 +212,57 @@ function addDaysTo(iso: string, days: number): string {
 /** Whole-word / whole-name matching of the project's vendors and phases against the spoken words. */
 const GENERIC = new Set(['structure', 'phase', 'work', 'works', 'and', 'the', 'store', 'supplier', 'company', 'contractor', 'services', 'service', 'godown'])
 
+const URDU_LETTER = /[\u0600-\u06FF]/
+const URDU_SOUND: Record<string, string> = {
+  ب: 'b', پ: 'p', ت: 't', ٹ: 't', ط: 't', ث: 's', س: 's', ص: 's', ز: 's', ذ: 's', ض: 's', ظ: 's', ژ: 's', ش: 's', ج: 'j', چ: 'c', خ: 'k', ک: 'k', ق: 'k',
+  د: 'd', ڈ: 'd', ر: 'r', ڑ: 'r', غ: 'g', گ: 'g', ف: 'f', ل: 'l', م: 'm', ن: 'n', ں: 'n', و: 'v',
+}
+
+/** The consonant skeleton of a word, so a name said in Urdu script ("اعوان اسٹیل") meets the same name written in English ("Awan Steel"). */
+function sound(word: string): string {
+  let out = ''
+  if (URDU_LETTER.test(word)) {
+    for (const ch of word) out += URDU_SOUND[ch] ?? ''
+  } else {
+    const w = word
+      .replace(/tion|sion/g, 'sn')
+      .replace(/ph/g, 'f')
+      .replace(/sh|ch(?!$)/g, (m) => (m === 'sh' ? 's' : 'c'))
+    for (const ch of w) {
+      if ('aeiouyh'.includes(ch)) continue
+      out += ch === 'w' ? 'v' : ch === 'q' || ch === 'x' ? 'k' : ch === 'z' ? 's' : ch === 'c' ? 'k' : ch
+    }
+  }
+  return out.replace(/(.)\1+/g, '$1')
+}
+
 function bestByWords<T extends { name: string }>(tokens: Token[], items: T[]): { item: T; words: Set<string> } | undefined {
   const said = new Set(tokens.map((t) => t.text))
+  const bySound = new Map<string, string[]>() // sound of a spoken word -> the spoken words, when script differs from the name's
+  for (const t of tokens) {
+    const k = sound(t.text)
+    if (k.length >= 2) bySound.set(k, [...(bySound.get(k) ?? []), t.text])
+  }
   let best: { item: T; words: Set<string>; score: number; weight: number } | undefined
   for (const item of items) {
     const words = norm(item.name).match(/[\p{L}\p{M}\p{N}]+/gu)?.filter((w) => w.length >= 3) ?? []
     if (words.length === 0) continue
-    const hit = words.filter((w) => said.has(w))
+    const heard = new Set<string>() // the spoken words that stand for this item's words
+    const hit = words.filter((w) => {
+      if (said.has(w)) {
+        heard.add(w)
+        return true
+      }
+      const spoken = w.length >= 4 ? bySound.get(sound(w))?.filter((x) => URDU_LETTER.test(x) !== URDU_LETTER.test(w)) : undefined
+      spoken?.forEach((x) => heard.add(x))
+      return !!spoken?.length
+    })
     const strong = hit.filter((w) => !GENERIC.has(w) && w.length >= 4)
     if (strong.length === 0) continue
     const score = hit.length / words.length
     if (score < 0.5) continue
     const weight = hit.join('').length
-    if (!best || score > best.score || (score === best.score && weight > best.weight)) best = { item, words: new Set(hit), score, weight }
+    if (!best || score > best.score || (score === best.score && weight > best.weight)) best = { item, words: heard, score, weight }
   }
   return best && { item: best.item, words: best.words }
 }
@@ -209,7 +291,7 @@ export function parseVoicePayment(text: string, ctx: VoiceContext): VoiceParsed 
       const d = dateParts(month > mm ? y - 1 : y, month, r.value)
       out.date = d
       use(r.start, r.end + 1)
-    } else if (next === 'days' && tokens[r.end + 1]?.text === 'ago') {
+    } else if ((next === 'days' && tokens[r.end + 1]?.text === 'ago') || ((next === 'din' || next === 'دن') && ['pehle', 'pehlay', 'پہلے'].includes(tokens[r.end + 1]?.text ?? ''))) {
       out.date = addDaysTo(ctx.today, -r.value)
       use(r.start, r.end + 2)
     } else if (r.value > 0 && !(prev === 'phase')) spare.push(r)
