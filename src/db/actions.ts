@@ -394,14 +394,30 @@ export async function importBackup(text: string): Promise<void> {
 
 export type TransferInput = Omit<Transfer, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'dirty'> & { id?: string }
 
-export async function saveTransfer(input: TransferInput): Promise<string> {
+/** Save a settlement transfer and its proof files together, so neither can be left half-saved. */
+export async function saveTransfer(input: TransferInput, newFiles: Blob[] = [], removeAttachmentIds: string[] = []): Promise<string> {
   const t = now()
-  if (input.id) {
-    await db.transfers.update(input.id, { ...input, updatedAt: t })
-    return input.id
-  }
-  const id = uid()
-  await db.transfers.add({ ...input, id, createdAt: t, updatedAt: t })
+  const id = input.id ?? uid()
+  await db.transaction('rw', db.transfers, db.attachments, async () => {
+    if (input.id) await db.transfers.update(id, { ...input, updatedAt: t })
+    else await db.transfers.add({ ...input, id, createdAt: t, updatedAt: t })
+
+    if (removeAttachmentIds.length) {
+      await db.attachments.where('id').anyOf(removeAttachmentIds).modify({ deletedAt: t, updatedAt: t })
+    }
+    if (newFiles.length) {
+      const rows: Attachment[] = newFiles.map((blob, i) => ({
+        id: uid(),
+        transferId: id,
+        projectId: input.projectId,
+        blob,
+        name: documentName(blob) ?? `${isVideoType(blob.type) ? 'video' : 'receipt'}-${t}-${i + 1}.${extForMime(blob.type)}`,
+        createdAt: t,
+        updatedAt: t,
+      }))
+      await db.attachments.bulkAdd(rows)
+    }
+  })
   return id
 }
 

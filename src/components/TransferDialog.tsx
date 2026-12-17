@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Paperclip } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { Dialog, Field, GroupField } from '@/components/common'
+import { FileDropzone } from '@/components/FileDropzone'
+import { FileChip, PickedFiles } from '@/components/FilePreview'
 import { useToast } from '@/components/Toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,11 +11,23 @@ import { Dropdown } from '@/components/ui/dropdown'
 import { PillRadioGroup, PillRadioItem } from '@/components/ui/pill-radio'
 import { Textarea } from '@/components/ui/textarea'
 import { saveTransfer } from '@/db/actions'
+import { usePayments, useTransferAttachments, useTransfers } from '@/db/hooks'
 import { TRANSFER_KINDS, type Transfer, type TransferKind } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { groupDigits, money, parseAmount, todayISO } from '@/lib/format'
+import { compressImage } from '@/lib/image'
+import {
+  extForMime,
+  isAudioName,
+  isAudioType,
+  isDocumentName,
+  isDocumentType,
+  isVideoType,
+  MAX_ATTACHMENT_BYTES,
+  mimeForPath,
+  PAYMENT_ACCEPT,
+} from '@/lib/media'
 import { memberLabel } from '@/lib/members'
-import { usePayments, useTransfers } from '@/db/hooks'
 import { memberCashPosition } from '@/lib/pettyCash'
 
 /** Project cash, reimbursement, return or fee money between the project owner and a specific member. */
@@ -21,11 +36,14 @@ export function TransferDialog({ open, transfer, onClose }: { open: boolean; tra
   const toast = useToast()
   const payments = usePayments(project?.id)
   const transfers = useTransfers(project?.id)
+  const attachments = useTransferAttachments(transfer?.id)
   const [kind, setKind] = useState<TransferKind>('advance')
   const [memberId, setMemberId] = useState('')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(todayISO())
   const [note, setNote] = useState('')
+  const [newFiles, setNewFiles] = useState<File[]>([])
+  const [removedFiles, setRemovedFiles] = useState<string[]>([])
   const [errors, setErrors] = useState<{ amount?: string; member?: string }>({})
 
   useEffect(() => {
@@ -35,6 +53,8 @@ export function TransferDialog({ open, transfer, onClose }: { open: boolean; tra
     setAmount(transfer ? groupDigits(String(transfer.amount)) : '')
     setDate(transfer?.date ?? todayISO())
     setNote(transfer?.note ?? '')
+    setNewFiles([])
+    setRemovedFiles([])
     setErrors({})
   }, [open, transfer])
 
@@ -60,12 +80,39 @@ export function TransferDialog({ open, transfer, onClose }: { open: boolean; tra
       setErrors({ amount: t('cash.errReimburse', { amount: money(Math.max(0, position.reimbursementDue + editableReimbursement)) }) })
       return
     }
-    await saveTransfer({ id: transfer?.id, projectId: project.id, memberId, date: date || todayISO(), amount: amt, kind, note: note.trim() || undefined })
+    await saveTransfer(
+      { id: transfer?.id, projectId: project.id, memberId, date: date || todayISO(), amount: amt, kind, note: note.trim() || undefined },
+      newFiles,
+      removedFiles,
+    )
     toast.show({ kind: 'success', message: t('stl.saved') })
     onClose()
   }
 
   const members = project ? membersOf(project.id).filter((member) => member.userId !== project.ownerId) : []
+  const visibleAttachments = attachments.filter((attachment) => !removedFiles.includes(attachment.id))
+
+  /** Apply the same safe types and photo compression as payment attachments. */
+  const addFiles = async (files: File[]) => {
+    const prepared: File[] = []
+    for (const file of files) {
+      const type = file.type || mimeForPath(file.name) || ''
+      if (isDocumentName(file.name) || isDocumentType(type)) {
+        const name = isDocumentName(file.name) ? file.name : `${file.name || 'document'}.${extForMime(type)}`
+        prepared.push(file.type === type && file.name === name ? file : new File([file], name, { type }))
+      } else if (isAudioName(file.name) || isAudioType(type)) {
+        const name = isAudioName(file.name) ? file.name : `${file.name || 'voice-note'}.${extForMime(type)}`
+        const audioType = isAudioType(file.type) ? file.type : (mimeForPath(name) ?? type)
+        prepared.push(file.type === audioType && file.name === name ? file : new File([file], name, { type: audioType }))
+      } else if (isVideoType(type)) {
+        prepared.push(file.type ? file : new File([file], file.name, { type }))
+      } else {
+        const compressed = await compressImage(file)
+        prepared.push(new File([compressed], file.name, { type: compressed.type || type || 'image/jpeg' }))
+      }
+    }
+    setNewFiles((current) => [...current, ...prepared])
+  }
 
   return (
     <Dialog
@@ -115,6 +162,33 @@ export function TransferDialog({ open, transfer, onClose }: { open: boolean; tra
         </Field>
         <Field label={t('stl.note')}>
           <Textarea placeholder={t('ph.note')} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <Field label={`${t('ledger.attachments')} (${t('common.optional')})`}>
+          <FileDropzone
+            accept={PAYMENT_ACCEPT}
+            maxBytes={MAX_ATTACHMENT_BYTES}
+            multiple
+            icon={Paperclip}
+            browseLabel={t('files.add')}
+            instruction={t('drop.media')}
+            hint={t('pay.attachHint')}
+            onFiles={addFiles}
+          >
+            {visibleAttachments.length > 0 && (
+              <ul className="grid gap-1.5">
+                {visibleAttachments.map((attachment) => (
+                  <FileChip
+                    key={attachment.id}
+                    name={attachment.name}
+                    size={attachment.blob?.size}
+                    removeLabel={t('drop.remove', { name: attachment.name })}
+                    onRemove={() => setRemovedFiles((current) => [...current, attachment.id])}
+                  />
+                ))}
+              </ul>
+            )}
+            <PickedFiles files={newFiles} onRemove={(index) => setNewFiles((current) => current.filter((_, at) => at !== index))} />
+          </FileDropzone>
         </Field>
         <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
       </form>

@@ -153,6 +153,11 @@ create table if not exists public.attachments (
   server_updated_at timestamptz not null default now()
 );
 
+-- A receipt/file can prove either a construction payment or a settlement transfer.
+-- payment_id used to be mandatory; making it nullable does not change any existing row.
+alter table public.attachments alter column payment_id drop not null;
+alter table public.attachments add column if not exists transfer_id uuid;
+
 -- ---------------------------------------------------------- money features
 -- Added after the first release. Safe to run on a project that already has the older tables.
 -- Approval of the builder's entries (added after the first release).
@@ -387,6 +392,7 @@ create index if not exists phases_project on public.phases (project_id, server_u
 create index if not exists vendors_project on public.vendors (project_id, server_updated_at);
 create index if not exists payments_project on public.payments (project_id, server_updated_at);
 create index if not exists attachments_project on public.attachments (project_id, server_updated_at);
+create index if not exists attachments_transfer on public.attachments (transfer_id);
 create index if not exists projects_updated on public.projects (server_updated_at);
 
 -- ------------------------------------------------------------------ helpers

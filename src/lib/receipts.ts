@@ -17,6 +17,7 @@ export function photoItems(files: ProjectFile[], attachments: Attachment[], paym
     .map((file) => ({ kind: 'progress', id: file.id, date: file.date, createdAt: file.createdAt, file }))
   const receipts: PhotoItem[] = []
   for (const attachment of attachments) {
+    if (!attachment.paymentId) continue
     const payment = live.get(attachment.paymentId)
     if (attachment.deletedAt || !payment || !isPictureOrVideo(attachment)) continue
     receipts.push({ kind: 'receipt', id: attachment.id, date: payment.date, createdAt: attachment.createdAt, attachment, payment })
@@ -36,6 +37,7 @@ export function documentItems(files: ProjectFile[], attachments: Attachment[], p
     .map((file) => ({ kind: 'upload', id: file.id, date: file.date, createdAt: file.createdAt, file }))
   const attached: DocumentItem[] = []
   for (const attachment of attachments) {
+    if (!attachment.paymentId) continue
     const payment = live.get(attachment.paymentId)
     if (attachment.deletedAt || !payment || isPictureOrVideo(attachment)) continue
     attached.push({ kind: 'payment', id: attachment.id, date: payment.date, createdAt: attachment.createdAt, attachment, payment })

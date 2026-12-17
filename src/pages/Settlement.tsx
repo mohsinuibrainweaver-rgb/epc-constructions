@@ -1,23 +1,26 @@
 import { useMemo, useState } from 'react'
 import { isAwaitingApproval, sum } from '@/lib/stats'
-import { ArrowLeftRight, Banknote, Pencil, Percent, Plus, Printer, Scale, Trash2, WalletCards } from 'lucide-react'
+import { ArrowLeftRight, Banknote, Paperclip, Pencil, Percent, Plus, Printer, Scale, Trash2, WalletCards } from 'lucide-react'
 import { useApp } from '@/app/AppContext'
 import { CardHeading, IconTile } from '@/components/CardHeading'
 import { EmptyState, PageHeader } from '@/components/common'
 import { FeeDialog } from '@/components/FeeDialog'
 import { useToast } from '@/components/Toast'
 import { TransferDialog } from '@/components/TransferDialog'
+import { MediaGalleryDialog, type GalleryFile } from '@/components/PaymentAttachmentsDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { deleteTransfer, restoreTransfer } from '@/db/actions'
-import { usePayments, usePhases, useTransfers } from '@/db/hooks'
+import { usePayments, usePhases, useProjectAttachments, useTransfers } from '@/db/hooks'
 import type { Transfer } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { formatDate, money, todayISO } from '@/lib/format'
 import { computeSettlement } from '@/lib/settlement'
 import { memberCashPosition, totalProjectCashHeld } from '@/lib/pettyCash'
 import { memberLabel } from '@/lib/members'
+import { attachmentMime } from '@/lib/media'
+import { ensureAttachmentBlob } from '@/sync/engine'
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -34,8 +37,10 @@ export function Settlement() {
   const phases = usePhases(project?.id)
   const payments = usePayments(project?.id).filter((p) => !p.deletedAt)
   const transfers = useTransfers(project?.id).filter((x) => !x.deletedAt)
+  const attachments = useProjectAttachments(project?.id).filter((attachment) => attachment.transferId)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Transfer>()
+  const [viewingAttachments, setViewingAttachments] = useState<Transfer>()
   const [feeOpen, setFeeOpen] = useState(false)
 
   const s = useMemo(() => (project ? computeSettlement(project, payments, transfers, phases, todayISO()) : undefined), [project, payments, transfers, phases])
@@ -59,6 +64,24 @@ export function Settlement() {
   const totalReimbursementDue = cashPositions.reduce((total, item) => total + Math.max(0, item.position.reimbursementDue), 0)
   const memberNames = new Map(projectMembers.map((member) => [member.userId, memberLabel(member)]))
   const hasLegacyTransfers = transfers.some((transfer) => !transfer.memberId)
+  const transferAttachmentCounts = new Map<string, number>()
+  for (const attachment of attachments) {
+    if (attachment.transferId) transferAttachmentCounts.set(attachment.transferId, (transferAttachmentCounts.get(attachment.transferId) ?? 0) + 1)
+  }
+  const galleryFiles: GalleryFile[] = viewingAttachments
+    ? attachments
+        .filter((attachment) => attachment.transferId === viewingAttachments.id)
+        .map((attachment) => ({
+          id: attachment.id,
+          name: attachment.name,
+          title: t(`xfer.${viewingAttachments.kind}` as Key),
+          subtitle: money(viewingAttachments.amount),
+          blob: attachment.blob,
+          path: attachment.path,
+          mime: attachmentMime(attachment),
+          loadBlob: () => ensureAttachmentBlob(attachment),
+        }))
+    : []
 
   const balanceMsg =
     s.builderBalance > 0
@@ -256,6 +279,21 @@ export function Settlement() {
                     <span className="font-semibold max-sm:text-[0.9375rem]">{t(`xfer.${x.kind}` as Key)}</span>
                     <Badge variant="neutral">{t(x.kind === 'return' ? 'stl.builderToInvestor' : 'stl.investorToBuilder')}</Badge>
                     {x.memberId && <Badge variant="neutral">{memberNames.get(x.memberId) ?? x.memberId.slice(0, 8)}</Badge>}
+                    {(transferAttachmentCounts.get(x.id) ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          setViewingAttachments(x)
+                        }}
+                        className="relative z-10 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        aria-label={t('ledger.viewAttachments', { count: transferAttachmentCounts.get(x.id) ?? 0 })}
+                      >
+                        <Paperclip aria-hidden="true" className="size-3.5" />
+                        {transferAttachmentCounts.get(x.id)}
+                      </button>
+                    )}
                   </div>
                   <p className="text-sm text-muted-foreground max-sm:text-[0.8125rem]">
                     <span className="tabular">{formatDate(x.date, lang)}</span>
@@ -293,6 +331,12 @@ export function Settlement() {
 
       <TransferDialog open={adding} onClose={() => setAdding(false)} />
       <TransferDialog open={Boolean(editing)} transfer={editing} onClose={() => setEditing(undefined)} />
+      <MediaGalleryDialog
+        open={Boolean(viewingAttachments)}
+        files={galleryFiles}
+        description={viewingAttachments ? t(`xfer.${viewingAttachments.kind}` as Key) : t('ledger.attachments')}
+        onClose={() => setViewingAttachments(undefined)}
+      />
       <FeeDialog open={feeOpen} onClose={() => setFeeOpen(false)} />
     </div>
   )

@@ -67,6 +67,17 @@ export function useAttachments(paymentId: string | undefined): Attachment[] {
   )
 }
 
+/** Files proving a settlement transfer (receipt, bank slip, PDF, voice note, and so on). */
+export function useTransferAttachments(transferId: string | undefined): Attachment[] {
+  return (
+    useLiveQuery(
+      async () =>
+        transferId ? (await db.attachments.where('transferId').equals(transferId).toArray()).filter((a) => !a.deletedAt) : [],
+      [transferId],
+    ) ?? []
+  )
+}
+
 /** Every receipt photo attached to a payment of the project (not removed), for the Files page. */
 export function useProjectAttachments(projectId: string | undefined): Attachment[] {
   return (
@@ -126,7 +137,11 @@ export function useReceiptIds(projectId: string | undefined): Set<string> | unde
   return useLiveQuery(
     async () =>
       projectId
-        ? new Set((await db.attachments.where('projectId').equals(projectId).toArray()).filter((a) => !a.deletedAt).map((a) => a.paymentId))
+        ? new Set(
+            (await db.attachments.where('projectId').equals(projectId).toArray())
+              .filter((a) => !a.deletedAt && a.paymentId)
+              .map((a) => a.paymentId as string),
+          )
         : new Set<string>(),
     [projectId],
   )

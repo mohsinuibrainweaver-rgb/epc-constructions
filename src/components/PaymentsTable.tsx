@@ -75,7 +75,9 @@ export function PaymentsTable({ payments, showPhase = true, compact = false, sho
   const phaseColour = useMemo(() => colourMap(phases.map((p) => p.id)), [phases])
   const attachmentCounts = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const attachment of attachments) counts.set(attachment.paymentId, (counts.get(attachment.paymentId) ?? 0) + 1)
+    for (const attachment of attachments) {
+      if (attachment.paymentId) counts.set(attachment.paymentId, (counts.get(attachment.paymentId) ?? 0) + 1)
+    }
     return counts
   }, [attachments])
 

@@ -378,7 +378,8 @@ export const TABLES: TableDef[] = [
     toRemote: (a: Attachment) => ({
       id: a.id,
       project_id: a.projectId,
-      payment_id: a.paymentId,
+      payment_id: nul(a.paymentId),
+      transfer_id: nul(a.transferId),
       name: nul(a.name),
       path: nul(a.path),
       ...stamps(a),
@@ -386,7 +387,8 @@ export const TABLES: TableDef[] = [
     fromRemote: (r): Attachment => ({
       id: r.id,
       projectId: r.project_id,
-      paymentId: r.payment_id,
+      paymentId: und(r.payment_id),
+      transferId: und(r.transfer_id),
       name: r.name ?? '',
       path: und(r.path),
       ...fromStamps(r),

@@ -162,6 +162,23 @@ class AppDB extends Dexie {
       conflicts: 'id, at',
       settings: 'key',
     })
+    // v10: the same receipt/file system can also belong to a settlement transfer.
+    // Existing payment attachments keep their paymentId and are otherwise untouched.
+    this.version(10).stores({
+      projects: 'id, type, updatedAt, dirty',
+      phases: 'id, projectId, order, dirty',
+      vendors: 'id, projectId, name, dirty',
+      payments: 'id, projectId, date, vendorId, phaseId, status, deletedAt, dirty',
+      attachments: 'id, paymentId, transferId, projectId, dirty',
+      transfers: 'id, projectId, date, dirty',
+      plans: 'id, projectId, dirty',
+      materials: 'id, projectId, date, item, dirty',
+      materialUsage: 'id, projectId, date, item, dirty',
+      files: 'id, projectId, kind, date, phaseId, dirty',
+      contracts: 'id, projectId, vendorId, status, dirty',
+      conflicts: 'id, at',
+      settings: 'key',
+    })
   }
 }
 

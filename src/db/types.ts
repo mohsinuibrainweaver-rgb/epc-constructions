@@ -247,7 +247,9 @@ export interface MaterialUsage extends Stamped {
 
 export interface Attachment extends Stamped {
   projectId: string
-  paymentId: string
+  /** Exactly one parent is present: a construction payment or a settlement transfer. */
+  paymentId?: string
+  transferId?: string
   /** The photo itself; absent on a device that has not downloaded it yet. */
   blob?: Blob
   /** Storage path once uploaded. */
