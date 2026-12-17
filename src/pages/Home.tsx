@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { BudgetChip } from '@/components/BudgetChip'
 import { Card } from '@/components/ui/card'
 import { db } from '@/db/db'
-import { useContracts, usePayments, usePhases, useReceiptIds } from '@/db/hooks'
+import { useContracts, usePayments, usePhases, useReceiptIds, useTransfers } from '@/db/hooks'
 import { attentionItems } from '@/lib/attention'
 import { costSplit } from '@/lib/cost'
 import { contractAlerts } from '@/lib/contracts'
@@ -69,6 +69,7 @@ export function Home() {
   const payments = usePayments(project?.id)
   const phases = usePhases(project?.id)
   const contracts = useContracts(project?.id)
+  const transfers = useTransfers(project?.id)
   const receiptIds = useReceiptIds(project?.id)
   const projectImageUrl = useObjectUrl(project?.thumbnail)
   const live = payments.filter((p) => !p.deletedAt)
@@ -77,16 +78,20 @@ export function Home() {
     () => (project ? db.payments.where('projectId').equals(project.id).filter((p) => !p.deletedAt).count() : 0),
     [project?.id],
   )
-  const spent = sum(live.filter(isSpent))
+  const constructionSpent = sum(live.filter(isSpent))
+  const feePaid = transfers.filter((transfer) => !transfer.deletedAt && transfer.kind === 'fee').reduce((total, transfer) => total + transfer.amount, 0)
+  // Overall cash spent by the project: building payments plus professional/project fees.
+  // Plot cost remains separate because it is a historical project cost, not a payment recorded in the ledger.
+  const totalSpent = constructionSpent + feePaid
   const awaiting = sum(live.filter(isAwaitingApproval))
   const planned = live.filter(isPlanned).sort((a, b) => a.date.localeCompare(b.date))
   // Recent payments are the ones made (or turned down); the planned ones are in Due and upcoming.
   const recent = live.filter((p) => !isPlanned(p))
   const budget = project?.budget
-  const left = budget ? budget - spent : undefined
-  const tone = budgetTone(budgetState(spent, budget))
+  const left = budget ? budget - constructionSpent : undefined
+  const tone = budgetTone(budgetState(constructionSpent, budget))
   // Plot cost and construction, each on its own, then the two together. Nothing shows when no plot cost was entered.
-  const split = costSplit(project?.plotCost, spent, budget)
+  const split = costSplit(project?.plotCost, constructionSpent, budget)
   const owner = isOwner()
   const canViewLedger = can('viewLedger')
   const canViewPhases = can('viewPhases')
@@ -172,10 +177,10 @@ export function Home() {
   const usedNote = budget ? (
     tone === 'danger' || tone === 'warning' ? (
       <Badge variant={tone === 'danger' ? 'danger' : 'warning'} className="w-fit">
-        {t('home.budgetUsed', { pct: percent(spent, budget) })}
+        {t('home.budgetUsed', { pct: percent(constructionSpent, budget) })}
       </Badge>
     ) : (
-      <span className="text-sm text-muted-foreground max-sm:text-xs">{t('home.budgetUsed', { pct: percent(spent, budget) })}</span>
+      <span className="text-sm text-muted-foreground max-sm:text-xs">{t('home.budgetUsed', { pct: percent(constructionSpent, budget) })}</span>
     )
   ) : null
 
@@ -198,7 +203,7 @@ export function Home() {
       />
 
       {canViewLedger && <section aria-label={t('home.budget')} className={cn('order-1 grid grid-cols-2 gap-3 md:order-none md:gap-6', showPlanned ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
-        <Kpi label={t('home.spent')} value={money(spent)} icon={HandCoins} mesh={0} tint="champagne" to="/ledger">
+        <Kpi label={t('home.spent')} value={money(totalSpent)} icon={HandCoins} mesh={0} tint="champagne" to="/settlement">
           {awaiting > 0 && <span className="text-sm text-muted-foreground max-sm:text-xs">{t('home.awaiting', { amount: money(awaiting) })}</span>}
         </Kpi>
         <Kpi label={t('home.budget')} value={budget ? money(budget) : '—'} icon={Target} mesh={1} tint="amethyst" to={!budget && can('editProject') ? `/projects/${project.id}/edit` : canViewPhases ? '/phases' : '/'}>
@@ -207,7 +212,7 @@ export function Home() {
         <Kpi label={t('home.left')} value={left === undefined ? '—' : money(left)} icon={Wallet} mesh={2} tint="emerald" to={canViewPhases ? '/phases' : '/'} className={showPlanned ? undefined : 'max-sm:col-span-2'} corner={budget ? usedNote : undefined}>
           {budget ? (
             <>
-              <BudgetBar spent={spent} budget={budget} label={t('home.budgetUsed', { pct: percent(spent, budget) })} className="bg-white/70 ring-1 ring-[#172033]/25 ring-inset dark:bg-white/20 dark:ring-white/25" />
+              <BudgetBar spent={constructionSpent} budget={budget} label={t('home.budgetUsed', { pct: percent(constructionSpent, budget) })} className="bg-white/70 ring-1 ring-[#172033]/25 ring-inset dark:bg-white/20 dark:ring-white/25" />
               {/* The note sits in the card's top right corner when the card is wide enough for it (about 216 px), and under the bar when it is narrow: a phone, or a narrow window. */}
               <span className="@[13.5rem]:hidden">{usedNote}</span>
             </>
@@ -219,11 +224,12 @@ export function Home() {
       {canViewLedger && split && (
         <section aria-label={t('home.plotAndBuild')} className="order-1 md:order-none">
           <Card className="gap-0 px-3 py-2.5 md:px-5 md:py-4">
-            <dl className="grid gap-1 md:grid-cols-4 md:gap-6">
+            <dl className={cn('grid gap-1 md:gap-6', split.totalPlanned !== undefined ? 'md:grid-cols-5' : 'md:grid-cols-4')}>
               {[
                 [t('home.plotCost'), split.plot, false],
                 [t('home.constructionSpent'), split.constructionSpent, false],
-                [t('home.totalSoFar'), split.totalSoFar, true],
+                [t('home.projectFeePaid'), feePaid, false],
+                [t('home.totalSoFar'), split.totalSoFar + feePaid, true],
                 ...(split.totalPlanned !== undefined ? [[t('home.totalPlanned'), split.totalPlanned, false] as const] : []),
               ].map(([label, value, strong]) => (
                 <div key={String(label)} className={cn('flex items-baseline justify-between gap-3 md:grid md:gap-1', strong && 'border-t border-dashed pt-1 md:border-t-0 md:pt-0')}>
