@@ -324,6 +324,21 @@ create table if not exists public.project_files (
 
 create index if not exists project_files_project on public.project_files (project_id, server_updated_at);
 
+-- Folders for project files (one level). A file sits in at most one folder; deleting a folder returns its files to the main list.
+create table if not exists public.folders (
+  id uuid primary key,
+  project_id uuid not null references public.projects (id) on delete cascade,
+  name text not null,
+  created_at bigint not null,
+  updated_at bigint not null,
+  deleted_at bigint,
+  server_updated_at timestamptz not null default now()
+);
+
+create index if not exists folders_project on public.folders (project_id, server_updated_at);
+
+alter table public.project_files add column if not exists folder_id uuid;
+
 create table if not exists public.contracts (
   id uuid primary key,
   project_id uuid not null references public.projects (id) on delete cascade,
@@ -552,7 +567,7 @@ begin
     elsif (o ->> 'deleted_at') is distinct from (n ->> 'deleted_at') then
       if public.has_permission(pid, 'deletePayments') then return new; else return null; end if;
     elsif public.has_permission(pid, 'editPayments') then return new; else return null; end if;
-  elsif tg_table_name in ('attachments', 'project_files') then
+  elsif tg_table_name in ('attachments', 'project_files', 'folders') then
     if public.has_permission(pid, 'manageFiles') then return new; else return null; end if;
   elsif tg_table_name = 'payments' then
     -- A non-owner may only spend or reserve project cash under their own identity.
@@ -620,7 +635,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'contracts'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'folders', 'contracts'] loop
     execute format('drop trigger if exists %I_stamp on public.%I', t, t);
     execute format(
       'create trigger %I_stamp before insert or update on public.%I for each row execute function public.sync_stamp()',
@@ -632,7 +647,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'material_usage', 'project_files', 'contracts'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'material_usage', 'project_files', 'folders', 'contracts'] loop
     execute format('drop trigger if exists %I_guard on public.%I', t, t);
     execute format(
       'create trigger %I_guard before insert or update on public.%I for each row execute function public.role_guard()',
@@ -864,6 +879,7 @@ alter table public.transfers enable row level security;
 alter table public.materials enable row level security;
 alter table public.material_usage enable row level security;
 alter table public.project_files enable row level security;
+alter table public.folders enable row level security;
 alter table public.contracts enable row level security;
 alter table public.role_permissions enable row level security;
 alter table public.member_permissions enable row level security;
@@ -919,7 +935,7 @@ create policy invites_delete on public.project_invites for delete to authenticat
 do $$
 declare t text;
 begin
-  foreach t in array array['phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'contracts'] loop
+  foreach t in array array['phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'folders', 'contracts'] loop
     -- Every member reads and writes; what a builder may not change is held back by the guard triggers above (an ignored write,
     -- not an error, so a batch of rows is never failed by one). Only an investor removes a row for good.
     execute format('drop policy if exists %I_all on public.%I', t, t);
@@ -989,7 +1005,7 @@ alter table public.push_log enable row level security;
 do $$
 declare t text;
 begin
-  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'contracts', 'project_members', 'member_permissions'] loop
+  foreach t in array array['projects', 'phases', 'vendors', 'payments', 'attachments', 'payment_plans', 'transfers', 'materials', 'material_usage', 'project_files', 'folders', 'contracts', 'project_members', 'member_permissions'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object then null;

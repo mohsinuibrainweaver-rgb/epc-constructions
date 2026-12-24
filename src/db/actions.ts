@@ -1,5 +1,5 @@
 import { db, now, uid } from './db'
-import type { Attachment, Category, Contract, ContractVariation, FeeBasis, MaterialUsage, PhaseFeeKind, PayMode, Payment, ProjectFile, PaymentPlan, Phase, Project, Settings, Transfer, Vendor } from './types'
+import type { Attachment, Category, Contract, ContractVariation, FeeBasis, Folder, MaterialUsage, PhaseFeeKind, PayMode, Payment, ProjectFile, PaymentPlan, Phase, Project, Settings, Transfer, Vendor } from './types'
 import { cleanFileName, extForMime, isAudioName, isDocumentName, isVideoType } from '../lib/media'
 import { addDays, todayISO } from '../lib/format'
 import { approvalFields } from '../lib/approval'
@@ -293,7 +293,7 @@ const toDataUrl = (blob: Blob): Promise<string> =>
   })
 
 export async function exportBackup(): Promise<string> {
-  const [projects, phases, vendors, payments, attachments, settings, transfers, plans, materials, materialUsage, files, contracts] = await Promise.all([
+  const [projects, phases, vendors, payments, attachments, settings, transfers, plans, materials, materialUsage, files, contracts, folders] = await Promise.all([
     db.projects.toArray(),
     db.phases.toArray(),
     db.vendors.toArray(),
@@ -306,6 +306,7 @@ export async function exportBackup(): Promise<string> {
     db.materialUsage.toArray(),
     db.files.toArray(),
     db.contracts.toArray(),
+    db.folders.toArray(),
   ])
   const projectsOut = await Promise.all(
     projects.map(async (p) => ({ ...p, thumbnail: p.thumbnail ? await toDataUrl(p.thumbnail) : undefined })),
@@ -328,6 +329,7 @@ export async function exportBackup(): Promise<string> {
     materials,
     materialUsage,
     files: filesOut,
+    folders,
     contracts,
     settings,
   })
@@ -360,13 +362,14 @@ export async function importBackup(text: string): Promise<void> {
     const f = folds.get(p.id)
     return f ? { ...p, quantity: f.quantity, unit: f.unit } : p
   })
-  await db.transaction('rw', [db.projects, db.phases, db.vendors, db.payments, db.attachments, db.settings, db.transfers, db.plans, db.materials, db.materialUsage, db.files, db.contracts], async () => {
+  await db.transaction('rw', [db.projects, db.phases, db.vendors, db.payments, db.attachments, db.settings, db.transfers, db.plans, db.materials, db.materialUsage, db.files, db.folders, db.contracts], async () => {
     await Promise.all([
       db.transfers.clear(),
       db.plans.clear(),
       db.materials.clear(),
       db.materialUsage.clear(),
       db.files.clear(),
+      db.folders.clear(),
       db.contracts.clear(),
       db.projects.clear(),
       db.phases.clear(),
@@ -385,6 +388,7 @@ export async function importBackup(text: string): Promise<void> {
     await db.materials.bulkAdd(data.materials ?? [])
     await db.materialUsage.bulkAdd(data.materialUsage ?? [])
     await db.files.bulkAdd(files)
+    await db.folders.bulkAdd(data.folders ?? [])
     await db.contracts.bulkAdd(data.contracts ?? [])
     await db.settings.bulkAdd(data.settings ?? [])
   })
@@ -576,8 +580,10 @@ export async function addFiles(
   projectId: string,
   items: { blob: Blob; name: string; title?: string; kind: ProjectFile['kind'] }[],
   meta: Omit<FileMeta, 'title'> & { title?: string },
+  folderId?: string,
 ): Promise<void> {
   const t = now()
+  if (folderId) await requireFolder(folderId, projectId)
   const rows: ProjectFile[] = items.map((it, i) => ({
     id: uid(),
     projectId,
@@ -591,10 +597,77 @@ export async function addFiles(
     mime: it.blob.type || 'application/octet-stream',
     size: it.blob.size,
     blob: it.blob,
+    ...(folderId ? { folderId } : {}),
     createdAt: t + i,
     updatedAt: t + i,
   }))
   await db.files.bulkAdd(rows)
+}
+
+/* Folders: named places for uploaded files. One level; a file is in at most one folder. */
+
+/** Why a folder change was refused: 'empty' (no name), 'duplicate' (name already used in the project), 'missing' (no such folder here). */
+const folderError = (code: 'empty' | 'duplicate' | 'missing') => new Error(code)
+
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+async function checkFolderName(projectId: string, name: string, ownId?: string): Promise<string> {
+  const clean = name.trim().replace(/\s+/g, ' ')
+  if (!clean) throw folderError('empty')
+  const taken = (await db.folders.where('projectId').equals(projectId).toArray()).some((f) => !f.deletedAt && f.id !== ownId && sameName(f.name, clean))
+  if (taken) throw folderError('duplicate')
+  return clean
+}
+
+async function requireFolder(id: string, projectId: string): Promise<Folder> {
+  const folder = await db.folders.get(id)
+  if (!folder || folder.deletedAt || folder.projectId !== projectId) throw folderError('missing')
+  return folder
+}
+
+export async function createFolder(projectId: string, name: string): Promise<string> {
+  const clean = await checkFolderName(projectId, name)
+  const id = uid()
+  const t = now()
+  await db.folders.add({ id, projectId, name: clean, createdAt: t, updatedAt: t })
+  return id
+}
+
+export async function renameFolder(id: string, name: string): Promise<void> {
+  const folder = await db.folders.get(id)
+  if (!folder) throw folderError('missing')
+  await db.folders.update(id, { name: await checkFolderName(folder.projectId, name, id), updatedAt: now() })
+}
+
+/** Puts files in a folder, or back in the main list with `null`. All of them must belong to the folder's project. */
+export async function moveFilesToFolder(fileIds: string[], folderId: string | null): Promise<void> {
+  await db.transaction('rw', db.files, db.folders, async () => {
+    const files = (await db.files.bulkGet(fileIds)).filter((f): f is ProjectFile => !!f && !f.deletedAt)
+    if (folderId) for (const projectId of new Set(files.map((f) => f.projectId))) await requireFolder(folderId, projectId)
+    const t = now()
+    for (const f of files) if ((f.folderId ?? null) !== folderId) await db.files.update(f.id, { folderId, updatedAt: t })
+  })
+}
+
+/** Removes a folder without losing anything: its files go back to the main list. Returns their ids so an undo can put them back. */
+export async function deleteFolder(id: string): Promise<string[]> {
+  return db.transaction('rw', db.files, db.folders, async () => {
+    const inside = (await db.files.where('folderId').equals(id).toArray()).filter((f) => !f.deletedAt).map((f) => f.id)
+    const t = now()
+    for (const fileId of inside) await db.files.update(fileId, { folderId: null, updatedAt: t })
+    await db.folders.update(id, { deletedAt: t, updatedAt: t })
+    return inside
+  })
+}
+
+export async function restoreFolder(id: string, fileIds: string[] = []): Promise<void> {
+  await db.transaction('rw', db.files, db.folders, async () => {
+    const folder = await db.folders.get(id)
+    if (!folder) return
+    await checkFolderName(folder.projectId, folder.name, id) // its name may have been taken meanwhile
+    await db.folders.update(id, { deletedAt: undefined, updatedAt: now() })
+    await moveFilesToFolder(fileIds, id)
+  })
 }
 
 export async function updateFile(id: string, meta: FileMeta, replacement?: FileReplacement): Promise<void> {

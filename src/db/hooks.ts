@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
 import { loadConflicts, type ConflictItem } from '../sync/conflicts'
-import type { Attachment, Contract, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Transfer, Vendor } from './types'
+import type { Attachment, Contract, Folder, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Transfer, Vendor } from './types'
 
 export function usePhases(projectId: string | undefined): Phase[] {
   return (
@@ -118,6 +118,20 @@ export function useTransfers(projectId: string | undefined): Transfer[] {
 }
 
 /** Documents and photos of a project, newest first. */
+export function useFolders(projectId: string | undefined): Folder[] {
+  return (
+    useLiveQuery(
+      async () =>
+        projectId
+          ? (await db.folders.where('projectId').equals(projectId).toArray())
+              .filter((f) => !f.deletedAt)
+              .sort((a, b) => a.name.localeCompare(b.name))
+          : [],
+      [projectId],
+    ) ?? []
+  )
+}
+
 export function useFiles(projectId: string | undefined): ProjectFile[] {
   return (
     useLiveQuery(

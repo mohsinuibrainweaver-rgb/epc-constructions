@@ -1,6 +1,6 @@
 import type { Table } from 'dexie'
 import { db } from '../db/db'
-import type { Attachment, Contract, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Project, Transfer, Vendor } from '../db/types'
+import type { Attachment, Contract, Folder, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Project, Transfer, Vendor } from '../db/types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
@@ -9,7 +9,7 @@ const nul = <T>(v: T | undefined): T | null => (v === undefined ? null : v)
 const und = <T>(v: T | null | undefined): T | undefined => (v === null || v === undefined ? undefined : v)
 
 export interface TableDef {
-  name: 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'materialUsage' | 'transfers' | 'files' | 'attachments'
+  name: 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'materialUsage' | 'transfers' | 'folders' | 'files' | 'attachments'
   /** The server table name when it differs from the local one. */
   remote?: string
   /** Added after the first release: a server without the newer schema must not break the rest of the sync. */
@@ -337,6 +337,14 @@ export const TABLES: TableDef[] = [
     }),
   },
   {
+    name: 'folders',
+    remote: 'folders',
+    optional: true,
+    table: db.folders,
+    toRemote: (f: Folder) => ({ id: f.id, project_id: f.projectId, name: f.name, ...stamps(f) }),
+    fromRemote: (r): Folder => ({ id: r.id, projectId: r.project_id, name: r.name, ...fromStamps(r) }),
+  },
+  {
     name: 'files',
     remote: 'project_files',
     optional: true,
@@ -354,6 +362,8 @@ export const TABLES: TableDef[] = [
       mime: f.mime,
       size: f.size,
       path: nul(f.path),
+      // Only sent once a file has been in a folder, so a server without the folder column keeps accepting every other file.
+      ...(f.folderId !== undefined ? { folder_id: f.folderId } : {}),
       ...stamps(f),
     }),
     fromRemote: (r): ProjectFile => ({
@@ -369,6 +379,7 @@ export const TABLES: TableDef[] = [
       mime: r.mime ?? '',
       size: Number(r.size ?? 0),
       path: und(r.path),
+      folderId: und(r.folder_id),
       ...fromStamps(r),
     }),
   },

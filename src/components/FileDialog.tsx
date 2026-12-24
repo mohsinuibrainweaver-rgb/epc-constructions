@@ -28,12 +28,15 @@ export function FileDialog({
   file,
   defaultPhaseId,
   initialFiles,
+  folder,
   onClose,
 }: {
   open: boolean
   file?: ProjectFile
   defaultPhaseId?: string
   initialFiles?: File[]
+  /** New files are saved in this folder. */
+  folder?: { id: string; name: string }
   onClose: () => void
 }) {
   const { t, project, phaseName } = useApp()
@@ -105,7 +108,7 @@ export function FileDialog({
           blob: isImageType(f.type || mimeForPath(f.name)) ? await compressImage(f) : f,
         })),
       )
-      await addFiles(project.id, items, { title, docType, phaseId, date: date || todayISO(), note })
+      await addFiles(project.id, items, { title, docType, phaseId, date: date || todayISO(), note }, folder?.id)
       toast.show({ kind: 'success', message: t('files.saved') })
       onClose()
     } finally {
@@ -142,6 +145,7 @@ export function FileDialog({
       >
         {!file && (
           <>
+            {folder && <p className="rounded-lg bg-secondary px-3 py-2 text-sm font-semibold text-primary">{t('files.savingInto', { name: folder.name })}</p>}
             <p className="text-sm font-semibold">{t('files.kind')}</p>
             <FileDropzone
               accept={PAYMENT_ACCEPT}

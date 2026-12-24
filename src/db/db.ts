@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Dexie, { type Table } from 'dexie'
 import { foldMaterials } from '../lib/materials'
-import type { Attachment, Conflict, Contract, MaterialLine, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Project, SettingRow, Transfer, Vendor } from './types'
+import type { Attachment, Conflict, Contract, Folder, MaterialLine, MaterialUsage, ProjectFile, Payment, PaymentPlan, Phase, Project, SettingRow, Transfer, Vendor } from './types'
 
 class AppDB extends Dexie {
   projects!: Table<Project, string>
@@ -14,6 +14,7 @@ class AppDB extends Dexie {
   materials!: Table<MaterialLine, string>
   materialUsage!: Table<MaterialUsage, string>
   files!: Table<ProjectFile, string>
+  folders!: Table<Folder, string>
   contracts!: Table<Contract, string>
   /** Edits this device lost to a newer edit (local only, not synced). */
   conflicts!: Table<Conflict, string>
@@ -179,13 +180,30 @@ class AppDB extends Dexie {
       conflicts: 'id, at',
       settings: 'key',
     })
+    // v11: folders for project files. A file may sit in one folder (folderId); nothing existing changes.
+    this.version(11).stores({
+      projects: 'id, type, updatedAt, dirty',
+      phases: 'id, projectId, order, dirty',
+      vendors: 'id, projectId, name, dirty',
+      payments: 'id, projectId, date, vendorId, phaseId, status, deletedAt, dirty',
+      attachments: 'id, paymentId, transferId, projectId, dirty',
+      transfers: 'id, projectId, date, dirty',
+      plans: 'id, projectId, dirty',
+      materials: 'id, projectId, date, item, dirty',
+      materialUsage: 'id, projectId, date, item, dirty',
+      files: 'id, projectId, kind, date, phaseId, folderId, dirty',
+      folders: 'id, projectId, dirty',
+      contracts: 'id, projectId, vendorId, status, dirty',
+      conflicts: 'id, at',
+      settings: 'key',
+    })
   }
 }
 
 export const db = new AppDB()
 
 /** Tables that are synced to the server. (The old materials table is not: its rows now live on the payments.) */
-export const SYNC_TABLES = [db.projects, db.phases, db.vendors, db.contracts, db.plans, db.payments, db.materialUsage, db.transfers, db.files, db.attachments] as const
+export const SYNC_TABLES = [db.projects, db.phases, db.vendors, db.contracts, db.plans, db.payments, db.materialUsage, db.transfers, db.folders, db.files, db.attachments] as const
 
 // Local edits mark a row dirty and stamp it; writes that come from the server (sync) must not.
 // The marker lives on the Dexie transaction, so an edit made while a pull is running is still tracked.

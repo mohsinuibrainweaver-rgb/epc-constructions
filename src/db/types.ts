@@ -281,6 +281,14 @@ export interface ProjectFile extends Stamped {
   path?: string
   /** Local-only flag: this blob replaces the object already stored at `path` and must be uploaded again. */
   blobDirty?: boolean
+  /** The folder it sits in. Absent: never put in one. null: was in one and moved back to the main list. */
+  folderId?: string | null
+}
+
+/** A named place for files in a project (one level; files live in at most one folder). */
+export interface Folder extends Stamped {
+  projectId: string
+  name: string
 }
 
 /** Project uploads stay below Supabase's 50 MB free-plan object limit. */
@@ -313,7 +321,7 @@ export interface Contract extends Stamped {
 }
 
 /** Synced tables whose edits can be replaced by a newer edit made on another phone. */
-export type ConflictTable = 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'transfers' | 'materials' | 'materialUsage' | 'files'
+export type ConflictTable = 'projects' | 'phases' | 'vendors' | 'contracts' | 'plans' | 'payments' | 'transfers' | 'materials' | 'materialUsage' | 'files' | 'folders'
 
 /**
  * An edit of this device that the server refused because a newer edit of the same row was already there.

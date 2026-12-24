@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, FolderOpen, Images, LayoutGrid, List, ListFilter, Loader2, Pencil, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type DragEvent as ReactDragEvent } from 'react'
+import { Check, ChevronRight, FolderInput, FolderOpen, FolderPlus, Images, LayoutGrid, List, ListFilter, Loader2, MousePointerClick, Pencil, Plus, ReceiptText, SearchX, Trash2 } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import audioFileIcon from '@/assets/file-types/audio.svg'
 import excelFileIcon from '@/assets/file-types/excel.svg'
 import defaultFileIcon from '@/assets/file-types/file.svg'
@@ -14,6 +14,7 @@ import { EmptyState, PageHeader } from '@/components/common'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FileDialog } from '@/components/FileDialog'
 import { FileViewer, useFileBlob } from '@/components/FileViewer'
+import { FILE_DRAG_TYPE, FolderCard, FolderNameDialog, MoveToFolderDialog, folderErrorKey } from '@/components/FolderUI'
 import { MediaGalleryDialog, type GalleryFile } from '@/components/PaymentAttachmentsDialog'
 import { useToast } from '@/components/Toast'
 import { Badge } from '@/components/ui/badge'
@@ -21,8 +22,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dropdown } from '@/components/ui/dropdown'
 import { ViewTabs } from '@/components/ui/tabs'
-import { deleteAttachment, deleteFile, restoreAttachment, restoreFile } from '@/db/actions'
-import { useFiles, usePayments, usePhases, useProjectAttachments } from '@/db/hooks'
+import { createFolder, deleteAttachment, deleteFile, deleteFolder, moveFilesToFolder, renameFolder, restoreAttachment, restoreFile, restoreFolder } from '@/db/actions'
+import { useFiles, useFolders, usePayments, usePhases, useProjectAttachments } from '@/db/hooks'
 import { DOC_TYPES, MAX_FILE_BYTES, type Attachment, type DocType, type FileKind, type Payment, type ProjectFile } from '@/db/types'
 import type { Key } from '@/i18n/en'
 import { fileSize, formatDate, formatTime, money } from '@/lib/format'
@@ -227,15 +228,31 @@ function ReceiptTile({ attachment, payment, onOpen, onSelect, onEdit, onDelete, 
   )
 }
 
+const PHOTO_PAGE = 60
+
 export function Files() {
   const { t, lang, project, phaseName, can } = useApp()
   const navigate = useNavigate()
   const toast = useToast()
-  const files = useFiles(project?.id)
+  const allFiles = useFiles(project?.id)
+  const folders = useFolders(project?.id)
+  const [params, setParams] = useSearchParams()
+  // The open folder lives in the address (?folder=id), so Back, a refresh and a shared link all land in the same place.
+  const openFolder = folders.find((f) => f.id === params.get('folder'))
+  const openFolderId = openFolder?.id
+  // Files are in the open folder, or (outside any folder) in the main list. A payment's receipts only show in the main list.
+  const files = useMemo(() => allFiles.filter((f) => (f.folderId ?? null) === (openFolderId ?? null)), [allFiles, openFolderId])
+  const folderCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const f of allFiles) if (f.folderId) m.set(f.folderId, (m.get(f.folderId) ?? 0) + 1)
+    return m
+  }, [allFiles])
   const payments = usePayments(project?.id)
   const receipts = useProjectAttachments(project?.id)
   const phases = usePhases(project?.id)
   const [kind, setKind] = useState<FileKind>('photo')
+  // Only this many photos are drawn at first, so a project with hundreds stays quick on a phone; "Show more" adds the next batch.
+  const [visiblePhotos, setVisiblePhotos] = useState(PHOTO_PAGE)
   const [phase, setPhase] = useState('')
   // Photos are what was uploaded here plus the receipt photos attached to payments; this narrows to one of the two.
   const [source, setSource] = useState<'' | 'progress' | 'receipt'>('')
@@ -257,12 +274,19 @@ export function Files() {
   const [deleting, setDeleting] = useState<DeleteTarget[]>([])
   const [adding, setAdding] = useState(false)
   const [addingFiles, setAddingFiles] = useState<File[]>([])
+  const [addingToFolder, setAddingToFolder] = useState<string>()
+  const [folderDialog, setFolderDialog] = useState<'new' | 'rename'>()
+  const [moving, setMoving] = useState(false)
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState(false)
+  const moveAfterCreate = useRef(false)
   const [draggingFiles, setDraggingFiles] = useState(false)
   const [dropHeight, setDropHeight] = useState(0)
   const pageDragDepth = useRef(0)
   const filesAreaRef = useRef<HTMLDivElement>(null)
   const canManageFiles = can('manageFiles')
   const canEditPayments = can('viewLedger') && can('editPayments')
+
+  useEffect(() => setVisiblePhotos(PHOTO_PAGE), [phase, source])
 
   useEffect(() => {
     if (!canManageFiles || adding || editing || viewing || viewingReceipt || deleting.length > 0) return
@@ -308,6 +332,9 @@ export function Files() {
         message: reason === 'size' ? t('files.tooBigMax', { name: file.name, max: fileSize(MAX_FILE_BYTES) }) : t('drop.badType', { name: file.name }),
       }))
       if (ok.length === 0) return
+      // Dropped on a folder card: those files go in that folder. Dropped anywhere else: in the open folder, or the main list.
+      const onFolder = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-folder-drop]')?.dataset.folderDrop : undefined
+      setAddingToFolder(onFolder ?? openFolderId)
       setAddingFiles(ok)
       setAdding(true)
     }
@@ -322,12 +349,12 @@ export function Files() {
       document.removeEventListener('drop', onDrop)
       reset()
     }
-  }, [adding, canManageFiles, deleting.length, editing, t, toast, viewing, viewingReceipt])
+  }, [adding, canManageFiles, deleting.length, editing, openFolderId, t, toast, viewing, viewingReceipt])
 
   const phaseLabel = useMemo(() => new Map(phases.map((p) => [p.id, phaseName(p)])), [phases, phaseName])
-  const items = useMemo(() => photoItems(files, receipts, payments), [files, receipts, payments])
+  const items = useMemo(() => photoItems(files, openFolderId ? [] : receipts, payments), [files, receipts, payments, openFolderId])
   // Documents are what was uploaded here plus the documents (PDF, Word, Excel ...) attached to payments.
-  const docs = useMemo(() => documentItems(files, receipts, payments), [files, receipts, payments])
+  const docs = useMemo(() => documentItems(files, openFolderId ? [] : receipts, payments), [files, receipts, payments, openFolderId])
   const photoRows = items.filter((i) => {
     const itemPhase = itemPhaseId(i)
     const matchesPhase = !phase || (phase === WHOLE_PROJECT ? !itemPhase : itemPhase === phase)
@@ -377,9 +404,9 @@ export function Files() {
   /** Pictures grouped by the day they were taken (a receipt: the day of its payment), newest day first. */
   const byDay = useMemo(() => {
     const m = new Map<string, typeof photoRows>()
-    for (const i of photoRows) m.set(i.date, [...(m.get(i.date) ?? []), i])
+    for (const i of photoRows.slice(0, visiblePhotos)) m.set(i.date, [...(m.get(i.date) ?? []), i])
     return [...m.entries()]
-  }, [photoRows])
+  }, [photoRows, visiblePhotos])
 
   const toggleTarget = (target: DeleteTarget) => {
     setSelecting(true)
@@ -395,6 +422,67 @@ export function Files() {
   const clearSelection = () => {
     setSelecting(false)
     setSelectedTargets({})
+  }
+
+  const goToFolder = (id?: string) => {
+    clearSelection()
+    setMobileFiltersOpen(false)
+    setParams(id ? { folder: id } : {}, { replace: false })
+  }
+
+  const saveFolder = async (name: string) => {
+    if (!project) return
+    if (folderDialog === 'rename' && openFolder) {
+      await renameFolder(openFolder.id, name)
+      toast.show({ kind: 'success', message: t('files.folderRenamed') })
+      return
+    }
+    const id = await createFolder(project.id, name)
+    toast.show({ kind: 'success', message: t('files.folderCreated') })
+    if (moveAfterCreate.current) {
+      moveAfterCreate.current = false
+      await moveSelected(id)
+    }
+  }
+
+  /** Moves the uploaded files among these ids (receipts are not movable) and says how many went. */
+  const moveIds = async (ids: string[], folderId: string | null, receiptsLeft = 0) => {
+    try {
+      await moveFilesToFolder(ids, folderId)
+    } catch (e) {
+      toast.show({ kind: 'warning', message: t(folderErrorKey(e)) })
+      return
+    }
+    toast.show({ kind: 'success', message: t(receiptsLeft ? 'files.movedReceipts' : 'files.moved', { count: ids.length }) })
+  }
+
+  const moveSelected = async (folderId: string | null) => {
+    const ids = selectedList.filter((x) => x.recordType === 'projectFile').map((x) => x.id)
+    setMoving(false)
+    clearSelection()
+    await moveIds(ids, folderId, selectedList.length - ids.length)
+  }
+
+  /** A drag that starts on a photo or document: it takes the whole selection along when the dragged one is part of it. */
+  const startFileDrag = (event: ReactDragEvent, id: string) => {
+    const chosen = selectedList.filter((x) => x.recordType === 'projectFile').map((x) => x.id)
+    const ids = chosen.includes(id) ? chosen : [id]
+    event.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify(ids))
+    event.dataTransfer.effectAllowed = 'move'
+  }
+
+  const removeFolder = async () => {
+    const folder = openFolder
+    setConfirmDeleteFolder(false)
+    if (!folder) return
+    const back = await deleteFolder(folder.id)
+    goToFolder(undefined)
+    toast.show({
+      kind: 'info',
+      message: t('files.folderDeleted'),
+      actionLabel: t('common.undo'),
+      onAction: () => void restoreFolder(folder.id, back).catch((e) => toast.show({ kind: 'warning', message: t(folderErrorKey(e)) })),
+    })
   }
 
   useEffect(() => {
@@ -466,6 +554,10 @@ export function Files() {
           can('manageFiles') ? selecting ? (
             <>
               <Button data-file-selection-control variant="outline" onClick={clearSelection}>{t('common.cancel')}</Button>
+              <Button data-file-selection-control variant="outline" disabled={!selectedList.some((x) => x.recordType === 'projectFile')} onClick={() => setMoving(true)}>
+                <FolderInput aria-hidden="true" />
+                {t('files.moveToFolder')}
+              </Button>
               <Button data-file-selection-control variant="destructive" disabled={selectedList.length === 0} onClick={() => setDeleting(selectedList)}>
                 <Trash2 aria-hidden="true" />
                 {t('files.deleteSelected', { count: selectedList.length })}
@@ -473,12 +565,33 @@ export function Files() {
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => setSelecting(true)}><Trash2 aria-hidden="true" />{t('files.deleteFiles')}</Button>
-              <Button variant="secondary" onClick={() => { setAddingFiles([]); setAdding(true) }}><Plus aria-hidden="true" />{t('files.add')}</Button>
+              <Button variant="outline" onClick={() => setSelecting(true)}><MousePointerClick aria-hidden="true" />{t('files.select')}</Button>
+              {!openFolder && <Button variant="outline" onClick={() => setFolderDialog('new')}><FolderPlus aria-hidden="true" />{t('files.newFolder')}</Button>}
+              <Button variant="secondary" onClick={() => { setAddingFiles([]); setAddingToFolder(openFolderId); setAdding(true) }}><Plus aria-hidden="true" />{t('files.add')}</Button>
             </>
           ) : undefined
         }
       />
+
+      {openFolder && (
+        <nav aria-label={t('files.folders')} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <ol className="flex min-w-0 items-center gap-1 text-lg font-semibold">
+            <li>
+              <button type="button" onClick={() => goToFolder(undefined)} className="inline-flex min-h-11 items-center rounded-md px-1 text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                {t('files.allFiles')}
+              </button>
+            </li>
+            <li aria-hidden="true"><ChevronRight className="size-5 text-muted-foreground rtl:rotate-180" /></li>
+            <li aria-current="page" className="min-w-0 truncate">{openFolder.name}</li>
+          </ol>
+          {canManageFiles && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setFolderDialog('rename')}><Pencil aria-hidden="true" />{t('files.renameFolder')}</Button>
+              <Button variant="outline" onClick={() => setConfirmDeleteFolder(true)}><Trash2 aria-hidden="true" />{t('files.deleteFolder')}</Button>
+            </div>
+          )}
+        </nav>
+      )}
 
       <div>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 sm:grid-cols-[auto_1fr_1fr_auto] sm:gap-3">
@@ -562,6 +675,24 @@ export function Files() {
       </div>
 
       <div ref={filesAreaRef} className="relative min-w-0">
+        {!openFolder && folders.length > 0 && (
+          <section aria-label={t('files.folders')} className="mb-6">
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {folders.map((f) => (
+                <li key={f.id} className="min-w-0">
+                  <FolderCard
+                    folder={f}
+                    count={folderCounts.get(f.id) ?? 0}
+                    canDrop={canManageFiles}
+                    onOpen={() => goToFolder(f.id)}
+                    onDropStored={(ids) => { clearSelection(); void moveIds(ids, f.id) }}
+                    onDropNative={() => undefined}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       {draggingFiles && (
         <div aria-hidden="true" style={{ height: dropHeight + 8 }} className="pointer-events-none absolute -inset-x-2 -top-2 z-40 rounded-xl border-2 border-dashed border-primary/80" />
       )}
@@ -569,8 +700,8 @@ export function Files() {
         <Card>
           <EmptyState
             icon={kind === 'photo' ? Images : FolderOpen}
-            title={t(kind === 'photo' ? 'files.emptyPhotos' : 'files.emptyDocs')}
-            body={t(kind === 'photo' ? 'files.emptyPhotosBody' : 'files.emptyDocsBody')}
+            title={t(openFolder && photoCount + docCount === 0 ? 'files.folderEmptyTitle' : kind === 'photo' ? 'files.emptyPhotos' : 'files.emptyDocs')}
+            body={t(openFolder && photoCount + docCount === 0 ? 'files.folderEmptyBody' : kind === 'photo' ? 'files.emptyPhotosBody' : 'files.emptyDocsBody')}
           />
         </Card>
       ) : shownCount === 0 ? (
@@ -605,7 +736,7 @@ export function Files() {
                     : { id: i.attachment.id, title: i.payment.purpose, recordType: 'attachment' }
                   const selected = Boolean(selectedTargets[targetKey(target)])
                   return (
-                    <li key={i.id} className="min-w-0">
+                    <li key={i.id} className="min-w-0" draggable={canManageFiles && i.kind === 'progress'} onDragStart={(e) => i.kind === 'progress' && startFileDrag(e, i.file.id)}>
                       {i.kind === 'progress' ? (
                         <PhotoTile
                           file={i.file}
@@ -637,6 +768,11 @@ export function Files() {
               </ul>
             </section>
           ))}
+          {photoRows.length > visiblePhotos && (
+            <Button type="button" variant="outline" className="mx-auto min-h-11" onClick={() => setVisiblePhotos((n) => n + PHOTO_PAGE)}>
+              {t('files.showMore', { count: photoRows.length - visiblePhotos })}
+            </Button>
+          )}
         </div>
       ) : (
         <Card className={view === 'grid' ? 'border-0 bg-transparent p-0 shadow-none' : 'gap-0 overflow-hidden py-0'}>
@@ -650,7 +786,7 @@ export function Files() {
                 ? { id: d.file.id, title, recordType: 'projectFile' }
                 : { id: d.attachment.id, title, recordType: 'attachment' }
               return (
-                <li key={d.id} className={`group/file relative ${view === 'grid' ? 'overflow-hidden rounded-xl border bg-card shadow-sm' : ''}`}>
+                <li key={d.id} draggable={canManageFiles && d.kind === 'upload'} onDragStart={(e) => d.kind === 'upload' && startFileDrag(e, d.file.id)} className={`group/file relative ${view === 'grid' ? 'overflow-hidden rounded-xl border bg-card shadow-sm' : ''}`}>
                   <SelectableFileButton selecting={selecting} selected={Boolean(selectedTargets[targetKey(target)])} onSelect={() => toggleTarget(target)}
                     onOpen={() => (d.kind === 'upload' ? setViewing(d.file) : setViewingReceipt({ attachment: d.attachment, payment: d.payment }))}
                     className={`relative flex w-full items-center gap-3 p-4 pe-24 text-start transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${view === 'grid' ? 'min-h-28' : ''}`}>
@@ -743,9 +879,40 @@ export function Files() {
         <FileDialog
           open={adding}
           initialFiles={addingFiles}
+          folder={folders.find((f) => f.id === addingToFolder)}
           defaultPhaseId={phase && phase !== WHOLE_PROJECT ? phase : undefined}
-          onClose={() => { setAdding(false); setAddingFiles([]) }}
+          onClose={() => { setAdding(false); setAddingFiles([]); setAddingToFolder(undefined) }}
         />
+      )}
+      {canManageFiles && (
+        <>
+          <FolderNameDialog
+            open={folderDialog !== undefined}
+            title={folderDialog === 'rename' ? t('files.renameFolder') : t('files.newFolder')}
+            saveLabel={folderDialog === 'rename' ? t('common.save') : t('files.create')}
+            initial={folderDialog === 'rename' ? openFolder?.name : ''}
+            onSave={saveFolder}
+            onClose={() => { setFolderDialog(undefined); moveAfterCreate.current = false }}
+          />
+          <MoveToFolderDialog
+            open={moving}
+            count={selectedList.filter((x) => x.recordType === 'projectFile').length}
+            folders={folders}
+            currentId={openFolderId}
+            onMove={(id) => void moveSelected(id)}
+            onNewFolder={() => { moveAfterCreate.current = true; setMoving(false); setFolderDialog('new') }}
+            onClose={() => setMoving(false)}
+          />
+          <ConfirmDialog
+            open={confirmDeleteFolder}
+            title={t('files.folderDeleteTitle')}
+            description={t('files.folderDeleteBody')}
+            confirmLabel={t('files.deleteFolder')}
+            destructive
+            onClose={() => setConfirmDeleteFolder(false)}
+            onConfirm={() => void removeFolder()}
+          />
+        </>
       )}
       {can('manageFiles') && <FileDialog open={!!editing} file={editing} onClose={() => setEditing(undefined)} />}
     </div>
