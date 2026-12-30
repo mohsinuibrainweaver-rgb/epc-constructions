@@ -100,7 +100,8 @@ Local-first, last-writer-wins by `updatedAt`.
 
 ## 6. Security model
 
-* The Supabase URL and publishable key ship in `src/sync/config.ts`. That is intended; **RLS is the only protection**.
+* The Supabase URL and publishable key come from the environment (`.env`, or Vercel) and end up in the browser. That is
+  intended; **RLS is the only protection**.
 * RLS is enabled on all 12 tables. Members read and write rows of their project; only investors delete; projects
   and project members have separate policies; there is no insert policy on `project_members` (rows are made by
   security-definer functions: create project, claim invite).

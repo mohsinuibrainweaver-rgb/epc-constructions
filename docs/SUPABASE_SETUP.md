@@ -39,15 +39,17 @@ You and your brother sign in with an email and a password, so no emails need to 
 
 1. In Supabase open **Project Settings → API** (also called **API Keys**). Copy the **Project URL** and the
    **anon / publishable** key. Never use the `service_role` or secret key.
-2. Open `src/sync/config.ts` in this folder and paste the two values between the quotes:
+2. Copy `.env.example` to `.env` in this folder and fill in the values (the push key comes from `docs/PUSH_SETUP.md`):
 
-   ```ts
-   export const SUPABASE_URL = 'https://your-project-id.supabase.co'
-   export const SUPABASE_ANON_KEY = 'your-anon-key'
+   ```bash
+   VITE_SUPABASE_URL=https://your-project-id.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   VITE_VAPID_PUBLIC_KEY=your-vapid-public-key
    ```
 
-   Pasting these into the file is fine: they are not secrets. **Do not** put passwords or the secret key anywhere
-   in the code. (If you prefer, use a `.env.local` file as described in `.env.example`; it wins over the file.)
+   `.env` is never pushed to git. For the online copy, add the same three names in Vercel under **Settings →
+   Environment Variables**, then redeploy; a build with one missing stops and the current version stays online.
+   **Do not** put passwords or the secret key in any `VITE_` value: they all end up in the browser.
 3. Start the app and sign in:
 
    ```bash

@@ -1,12 +1,30 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 
+/** What a deployed copy cannot work without. The values live in .env or in Vercel, never in the code. */
+const REQUIRED = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_VAPID_PUBLIC_KEY']
+
+/** Stops a build with a missing setting. Without this the app would build, go live, and quietly stop syncing. */
+const requireSettings = (): Plugin => ({
+  name: 'require-settings',
+  apply: 'build',
+  config(_, { mode }) {
+    const env = loadEnv(mode, process.cwd(), 'VITE_')
+    if (env.VITE_DISABLE_SYNC) return
+    const missing = REQUIRED.filter((name) => !env[name]?.trim() || env[name].includes('YOUR-'))
+    if (missing.length > 0) {
+      throw new Error(`Missing settings: ${missing.join(', ')}. Add them to .env (see .env.example) or to Vercel > Settings > Environment Variables.`)
+    }
+  },
+})
+
 export default defineConfig({
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   plugins: [
+    requireSettings(),
     react(),
     tailwindcss(),
     VitePWA({

@@ -35,12 +35,12 @@ Run `supabase/schema.sql` once more in the SQL Editor (it adds `push_subscriptio
 
 | Name | Value |
 | --- | --- |
-| `VAPID_PUBLIC_KEY` | the public key in `src/sync/config.ts` (`VAPID_PUBLIC_KEY`) |
+| `VAPID_PUBLIC_KEY` | the same public key as `VITE_VAPID_PUBLIC_KEY` in `.env` and in Vercel |
 | `VAPID_PRIVATE_KEY` | the private key (kept in `~/.epc-vapid-private.txt` on the Mac that generated it) |
 | `CRON_SECRET` | a long random text (same file), used by the schedule below |
 
 The private key and cron secret are secrets: never put them in the app code or in a chat with other people.
-To make a new pair of keys: `npx web-push generate-vapid-keys`, then replace the public key in `src/sync/config.ts`,
+To make a new pair of keys: `npx web-push generate-vapid-keys`, then replace `VITE_VAPID_PUBLIC_KEY` in `.env` and in Vercel,
 redeploy the app, and turn reminders on again on each device.
 
 ## 4. Schedule it (every hour)
