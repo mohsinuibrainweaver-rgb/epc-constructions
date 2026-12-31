@@ -36,6 +36,12 @@ const ctor = (): RecognitionCtor | undefined => {
 
 type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'review'
 
+function recognitionRestartLimit(): number {
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  return isIOS ? 0 : 4
+}
+
 /**
  * Add a payment by speaking it (or typing it in a sentence). The words are turned into the form's fields (lib/voicePayment.ts) and handed to
  * the form. Nothing is saved from here: the person reads the form, and the form asks "Is this right?" before it saves a voice-filled payment.
@@ -123,7 +129,7 @@ export function VoicePayment({
     const all = appendTranscript(baseRef.current, liveRef.current)
     setBoth(all)
     saveVoiceDraft(projectId, all)
-    if (want.current && shouldRestart({ wantListening: true, restarts: restarts.current, failed: failed.current })) {
+    if (shouldRestart({ wantListening: want.current, restarts: restarts.current, failed: failed.current }, recognitionRestartLimit())) {
       restarts.current++
       begin()
       return
@@ -151,7 +157,8 @@ export function VoicePayment({
     const r = new Speech()
     // Pakistani English hears "Awan Steel" and "sariya" better than US English; Urdu returns Urdu script.
     r.lang = speak === 'ur' ? 'ur-PK' : 'en-PK'
-    r.continuous = true
+    // On iOS, let recognition end after the utterance and start the next session from a tap.
+    r.continuous = recognitionRestartLimit() > 0
     r.interimResults = true
     r.onaudiostart = () => {
       if (rec.current === r && want.current) setStatus('listening')
