@@ -22,6 +22,7 @@ interface Recognition {
   onresult: ((e: RecognitionEvent) => void) | null
   onerror: ((e: { error: string }) => void) | null
   onend: (() => void) | null
+  onaudiostart: (() => void) | null
   start: () => void
   stop: () => void
   abort: () => void
@@ -33,7 +34,7 @@ const ctor = (): RecognitionCtor | undefined => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition
 }
 
-type Status = 'idle' | 'listening' | 'paused' | 'review'
+type Status = 'idle' | 'connecting' | 'listening' | 'paused' | 'review'
 
 /**
  * Add a payment by speaking it (or typing it in a sentence). The words are turned into the form's fields (lib/voicePayment.ts) and handed to
@@ -87,7 +88,9 @@ export function VoicePayment({
     return () => {
       alive.current = false
       want.current = false
-      rec.current?.abort()
+      const active = rec.current
+      rec.current = undefined
+      active?.abort()
       if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
     }
   }, [])
@@ -150,7 +153,11 @@ export function VoicePayment({
     r.lang = speak === 'ur' ? 'ur-PK' : 'en-PK'
     r.continuous = true
     r.interimResults = true
+    r.onaudiostart = () => {
+      if (rec.current === r && want.current) setStatus('listening')
+    }
     r.onresult = (e) => {
+      if (rec.current !== r) return
       let line = ''
       for (let i = 0; i < e.results.length; i++) line += (i ? ' ' : '') + e.results[i][0].transcript
       liveRef.current = line
@@ -158,6 +165,7 @@ export function VoicePayment({
       saveVoiceDraft(projectId, appendTranscript(baseRef.current, line))
     }
     r.onerror = (e) => {
+      if (rec.current !== r) return
       if (isQuietStop(e.error)) return
       const problem = speechProblem(e.error)
       // "No speech" is only a long silence: listening can go on. Anything else is a real failure, so it is not retried by itself.
@@ -167,13 +175,16 @@ export function VoicePayment({
       if (problem.suggestTyping && alive.current) setTyping(true)
     }
     r.onend = () => {
+      if (rec.current !== r) return
       rec.current = undefined
       if (alive.current) settle()
     }
     rec.current = r
+    setStatus('connecting')
     try {
       r.start()
     } catch {
+      rec.current = undefined
       failed.current = true
       want.current = false
       setStatus('idle')
@@ -185,7 +196,9 @@ export function VoicePayment({
   /** Starts listening. `more` keeps what was said before (add to the note); otherwise it starts a new note. */
   const listen = (more: boolean) => {
     if (!Speech) return
-    rec.current?.abort()
+    const previous = rec.current
+    rec.current = undefined
+    previous?.abort()
     if (!more) {
       setBoth('')
       setParsed(undefined)
@@ -198,7 +211,6 @@ export function VoicePayment({
     failed.current = false
     failure.current = ''
     interrupted.current = false
-    setStatus('listening')
     begin()
   }
 
@@ -225,8 +237,10 @@ export function VoicePayment({
     saveVoiceDraft(projectId, value)
   }
   const startOver = () => {
-    rec.current?.abort()
     want.current = false
+    const previous = rec.current
+    rec.current = undefined
+    previous?.abort()
     setBoth('')
     setParsed(undefined)
     setMessage('')
@@ -279,8 +293,8 @@ export function VoicePayment({
     speechSynthesis.speak(u)
   }
 
-  const listening = status === 'listening'
-  const stateLabel = { idle: t('voice.state.ready'), listening: t('voice.state.listening'), paused: t('voice.state.paused'), review: t('voice.state.check') }[status]
+  const listening = status === 'connecting' || status === 'listening'
+  const stateLabel = { idle: t('voice.state.ready'), connecting: t('voice.connecting'), listening: t('voice.state.listening'), paused: t('voice.state.paused'), review: t('voice.state.check') }[status]
   const showEditor = typing || status === 'review' || status === 'paused'
   const problem = message === 'voice.unclear' || message === 'voice.nothing' ? 'warn' : message === 'voice.paused' ? 'info' : 'warn'
 
@@ -350,7 +364,7 @@ export function VoicePayment({
       )}
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        {listening ? t('voice.speakNow') : status === 'idle' && !message ? t('voice.hint') : ''}
+        {status === 'listening' ? t('voice.speakNow') : status === 'idle' && !message ? t('voice.hint') : ''}
       </p>
 
       {message && (

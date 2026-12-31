@@ -209,6 +209,7 @@ export const en = {
   'voice.hint': 'Say the whole payment, for example: "Paid 50 thousand to Awan Steel for cement, bank transfer, yesterday." You can fix anything after.',
   'voice.start': 'Tap here and speak',
   'voice.listening': 'Listening… tap to stop',
+  'voice.connecting': 'Starting microphone…',
   'voice.heard': 'I heard',
   'voice.filled': 'Filled in below. Check it, then save.',
   'voice.nothing': 'I could not pick a payment out of that. Say the amount and try again.',
