@@ -2,7 +2,7 @@
 
 Installable web app (PWA) for tracking every payment on a house build. Mobile first, scales to large
 monitors, English and Urdu. Built with React, Tailwind CSS and shadcn/ui; Inter is the only typeface (Noto Naskh
-Arabic for Urdu); the Endpoint Clients indigo `#4338CA` is the single brand colour.
+Arabic for Urdu); the Endpoint Clients indigo `#4338CA` is the single brand colour..
 
 Local-first: everything is saved on the device (IndexedDB) so it works offline. With a Supabase project
 connected it also syncs between you and your brother (sign-in by emailed code, live updates, private photos).
